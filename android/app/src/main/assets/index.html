@@ -157,7 +157,6 @@ async function useRefresh(rt){
  if(!r.ok){const e=new Error('code');e.dead=r.status===400||r.status===401;throw e}
  const j=await r.json();setAuth(j.access_token,j.refresh_token,j.expires_in);
 }
-// oudere APK's kennen pauzepraat:// niet: de mail opent de webpagina (?app=1), die een koppelcode toont om in de app te plakken
 const PAGES='https://jillselten.github.io/project-broodje/';
 async function sb(path,body,extra){
  if(S.auth&&Date.now()>S.auth.exp-60000){
@@ -169,18 +168,29 @@ async function sb(path,body,extra){
  return j;
 }
 const syncProfile = () => S.auth&&S.profile&&sb('/rest/v1/profiles?on_conflict=id',{id:S.auth.id,name:S.profile.nick},{Prefer:'resolution=merge-duplicates'}).catch(()=>{});
-window.broodjeLogin = frag => {
- const q=new URLSearchParams(String(frag).replace(/^[^#]*#/,''));
- if(q.get('access_token')){setAuth(q.get('access_token'),q.get('refresh_token'),+q.get('expires_in')||3600);syncProfile();school=null;toast('Ingelogd als '+S.auth.email);render()}
- else toast('Inloggen mislukt: '+(q.get('error_description')||'de link is verlopen').replace(/\+/g,' '));
-};
 async function loadSchool(period){
  school={period,rows:null};render();
  try{school={period,rows:await sb('/rest/v1/rpc/leaderboard',{p_period:period})}}catch(e){school={period,err:e.message}}
  if(view==='rank')render();
 }
-function loginSheet(){sheet(`<div class="stack"><h2>Inloggen met e-mail</h2><p class="muted">Je krijgt een mail met een inloglink. Open die op <b>deze telefoon</b>. Daarna tellen je pauzes mee in het schoolklassement.</p>
- <form id="loginform" class="stack"><input id="login-mail" type="email" inputmode="email" autocomplete="email" placeholder="jouw@school.nl" required><button class="btn sun full">Stuur inloglink</button></form>
+// Inloggen; bestaat het account nog niet, dan wordt het gemaakt. Supabase bewaart het wachtwoord (gehasht), de app niet.
+async function passLogin(m,p){
+ try{
+  let j;
+  try{j=await sb('/auth/v1/token?grant_type=password',{email:m,password:p})}
+  catch(e){
+   if(/not confirmed/i.test(e.message))throw new Error('Dit account is nog niet bevestigd');
+   if(!/invalid login/i.test(e.message))throw e;
+   try{j=await sb('/auth/v1/signup',{email:m,password:p})}
+   catch(e2){throw /already|registered|exists/i.test(e2.message)?new Error('Wachtwoord klopt niet'):e2}
+   if(!j||!j.access_token)throw new Error('Account gemaakt, maar de server wil eerst een bevestigingsmail');
+  }
+  setAuth(j.access_token,j.refresh_token,j.expires_in);syncProfile();school=null;toast('Ingelogd als '+S.auth.email);render();return true;
+ }catch(e){toast(/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':/at least 6|weak/i.test(e.message)?'Kies een wachtwoord van minstens 6 tekens':e.message);return false}
+}
+const PWFIELD = id => `<input id="${id}" type="password" minlength="6" autocomplete="current-password" placeholder="Wachtwoord (minstens 6 tekens)">`;
+function loginSheet(){sheet(`<div class="stack"><h2>Inloggen met e-mail</h2><p class="muted">Nog geen account? Vul een nieuw wachtwoord in, dan maken we het meteen aan. Daarna tellen je pauzes mee in het schoolklassement.</p>
+ <form id="loginform" class="stack"><input id="login-mail" type="email" inputmode="email" autocomplete="email" placeholder="jouw@school.nl" required>${PWFIELD('login-pw').replace('>',' required>')}<button class="btn sun full">Inloggen</button></form>
  <p class="tiny muted">Naar de server gaan alleen je naam, e-mail en de start- en eindtijd van je pauzes.</p></div>`)}
 // update-knop zoekt alleen; installeren pas na "Updaten". De APK kan het nieuwe bestand al hebben ('zelfde'), dan is herladen genoeg.
 const newer = (a,b) => { const x=a.split('.').map(Number), y=b.split('.').map(Number); for(let i=0;i<Math.max(x.length,y.length);i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0) } return false };
@@ -221,7 +231,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '1.9';
+const VERSION = '2.0';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -233,6 +243,7 @@ let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||typeof S!=='object') S=fresh();
 S={...fresh(),...S};
 const save = () => {try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let obPw = ''; // wachtwoord alleen in het geheugen, nooit in localStorage
 let view = S.profile ? 'home' : 'onboard', obStep = 0, rankTab = 'week', starter = Math.floor(Math.random()*STARTERS.length), result = null, openVoucher = null, pendingTag = null, kResult = null;
 
 const balance = () => Math.round(S.ledger.reduce((a,l)=>a+l.pts,0)*100)/100;
@@ -266,13 +277,8 @@ const chDoneToday = id => (S.chDone[dayKey()]||[]).includes(id);
 const icon = (n,cls='') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
-async function sendLink(m){ try{await sb('/auth/v1/otp?redirect_to='+encodeURIComponent(NATIVE?PAGES+'?app=1':location.origin+location.pathname),{email:m,create_user:true});sheet(NATIVE?`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon. Je browser laat dan een <b>koppelcode</b> zien: kopieer die en plak hem hier.</p><form id="codeform" class="stack"><input id="login-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Plak de koppelcode" required><button class="btn sun full">Inloggen</button></form></div>`:`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon om in te loggen.</p><button class="btn sun full" data-act="close">Oké</button></div>`);return true}
-  catch(err){toast(/rate|limit|seconds/i.test(err.message)?'Te veel mails tegelijk. Probeer het over een tijdje.':'Versturen lukte niet: '+err.message);return false}}
 function sheet(html){$('sheet').innerHTML=html;$('scrim').classList.add('on');bindSquadForms();
- const lf=$('loginform');if(lf)lf.addEventListener('submit',async e=>{e.preventDefault();const b=lf.querySelector('button');b.disabled=true;if(!await sendLink($('login-mail').value.trim()))b.disabled=false});
- const cf=$('codeform');if(cf)cf.addEventListener('submit',async e=>{e.preventDefault();const b=cf.querySelector('button');b.disabled=true;
-  try{await useRefresh($('login-code').value.trim());syncProfile();school=null;closeSheet();toast('Ingelogd als '+S.auth.email);render()}
-  catch(err){b.disabled=false;toast(err.dead?'Deze code werkt niet (meer). Vraag een nieuwe link aan.':'Geen verbinding. Probeer het opnieuw.')}})}
+ const lf=$('loginform');if(lf)lf.addEventListener('submit',async e=>{e.preventDefault();const b=lf.querySelector('button');b.disabled=true;if(await passLogin($('login-mail').value.trim(),$('login-pw').value))closeSheet();else b.disabled=false})}
 function closeSheet(){$('scrim').classList.remove('on')}
 
 
@@ -346,6 +352,7 @@ V.onboard=()=>{
  if(obStep===1) return `<div class="pad stack">${st}<h1>Hoe heet je?</h1><p class="muted">Met je e-mail doe je mee aan het schoolklassement. Zonder e-mail blijft alles op deze telefoon.</p>
  <label class="stack"><b>Naam</b><input id="ob-nick" maxlength="18" value="${esc(S._nick||'')}" placeholder="Je naam" autocomplete="off"></label>
  <label class="stack"><b>E-mail <span class="muted small">(voor het schoolklassement, mag leeg)</span></b><input id="ob-mail" type="email" inputmode="email" autocomplete="email" value="${esc(S._mail||'')}" placeholder="jouw@school.nl"></label>
+ <label class="stack"><b>Wachtwoord <span class="muted small">(alleen als je e-mail invult)</span></b>${PWFIELD("ob-pw")}</label>
  <button class="btn sun full" data-act="ob" data-arg="2">Volgende</button></div>`;
  return `<div class="pad stack">${st}<h1>Wat de app wél en níét weet</h1>
  <div class="card ok stack"><h3>Wel</h3><p>Wanneer je pauze start en stopt, bij welk Pauzepunt, en of je in een squad zat.</p></div>
@@ -533,8 +540,8 @@ const ACT={
  tab:a=>{view=a;closeSheet();render()},
  view:a=>{view=a;kResult=null;render()},
  ob:a=>{
-  if(a==='2'){const n=$('ob-nick').value.trim();if(n.length<2){toast('Vul je naam in (minimaal 2 letters)');return}const m=$('ob-mail').value.trim();if(m&&!$('ob-mail').checkValidity()){toast('Dit e-mailadres klopt niet');return}S._nick=n;S._mail=m}
-  if(a==='3'){if(!$('ob-ok').checked||!$('ob-ouder').checked){toast('Vink beide vakjes aan om mee te doen');return}S.profile={nick:S._nick,created:Date.now()};const mail=S._mail;delete S._nick;delete S._mail;addPts(50,'Welkomstbonus');save();syncProfile();view='home';render();if(mail)sendLink(mail);if(pendingTag){const t=pendingTag;pendingTag=null;startPause(t)}return}
+  if(a==='2'){const n=$('ob-nick').value.trim();if(n.length<2){toast('Vul je naam in (minimaal 2 letters)');return}const m=$('ob-mail').value.trim();if(m&&!$('ob-mail').checkValidity()){toast('Dit e-mailadres klopt niet');return}const p=$('ob-pw').value;if(m&&p.length<6){toast('Kies een wachtwoord van minstens 6 tekens');return}S._nick=n;S._mail=m;obPw=p}
+  if(a==='3'){if(!$('ob-ok').checked||!$('ob-ouder').checked){toast('Vink beide vakjes aan om mee te doen');return}S.profile={nick:S._nick,created:Date.now()};const mail=S._mail;delete S._nick;delete S._mail;addPts(50,'Welkomstbonus');save();syncProfile();view='home';render();if(mail){passLogin(mail,obPw);obPw=''}if(pendingTag){const t=pendingTag;pendingTag=null;startPause(t)}return}
   obStep=+a;render()},
  tap:()=>tapSheet(),
  nfc:()=>nfcScan(),
@@ -556,7 +563,6 @@ const ACT={
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
  // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
  login:()=>loginSheet(),
- kopieer:()=>{const k=$('kc');k.select();(navigator.clipboard?navigator.clipboard.writeText(k.value):Promise.reject()).catch(()=>document.execCommand('copy')).then(()=>toast('Gekopieerd. Ga terug naar de app.'))},
  logout:()=>{S.auth=null;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>findUpdate(),
@@ -569,8 +575,6 @@ document.addEventListener('click',e=>{
 });
 
 /* boot */
-if(/[#&](access_token|error)=/.test(location.hash)){const h=location.hash;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}const app=/[?&]app=1/.test(location.search)&&!NATIVE,q=new URLSearchParams(h.slice(1));
- setTimeout(()=>app&&q.get('refresh_token')?sheet(`<div class="stack"><h2>Bijna ingelogd</h2><p>Kopieer deze koppelcode en plak hem in de PauzePraat-app.</p><input id="kc" readonly value="${esc(q.get('refresh_token'))}" style="font-family:monospace"><button class="btn sun full" data-act="kopieer">Kopieer koppelcode</button><p class="tiny muted">Deel deze code met niemand: hij logt in op jouw account.</p></div>`):broodjeLogin(h))}
 if(!Array.isArray(S.used))S.used=[];
 if(S.active) view='active';
 /* zelfcheck van de offline codes */
