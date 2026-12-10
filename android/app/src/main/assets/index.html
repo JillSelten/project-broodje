@@ -221,7 +221,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '1.8';
+const VERSION = '1.9';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -266,10 +266,10 @@ const chDoneToday = id => (S.chDone[dayKey()]||[]).includes(id);
 const icon = (n,cls='') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
+async function sendLink(m){ try{await sb('/auth/v1/otp?redirect_to='+encodeURIComponent(NATIVE?PAGES+'?app=1':location.origin+location.pathname),{email:m,create_user:true});sheet(NATIVE?`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon. Je browser laat dan een <b>koppelcode</b> zien: kopieer die en plak hem hier.</p><form id="codeform" class="stack"><input id="login-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Plak de koppelcode" required><button class="btn sun full">Inloggen</button></form></div>`:`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon om in te loggen.</p><button class="btn sun full" data-act="close">Oké</button></div>`);return true}
+  catch(err){toast(/rate|limit|seconds/i.test(err.message)?'Te veel mails tegelijk. Probeer het over een tijdje.':'Versturen lukte niet: '+err.message);return false}}
 function sheet(html){$('sheet').innerHTML=html;$('scrim').classList.add('on');bindSquadForms();
- const lf=$('loginform');if(lf)lf.addEventListener('submit',async e=>{e.preventDefault();const m=$('login-mail').value.trim(),b=lf.querySelector('button');b.disabled=true;
-  try{await sb('/auth/v1/otp?redirect_to='+encodeURIComponent(NATIVE?PAGES+'?app=1':location.origin+location.pathname),{email:m,create_user:true});sheet(NATIVE?`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon. Je browser laat dan een <b>koppelcode</b> zien: kopieer die en plak hem hier.</p><form id="codeform" class="stack"><input id="login-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Plak de koppelcode" required><button class="btn sun full">Inloggen</button></form></div>`:`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon om in te loggen.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
-  catch(err){b.disabled=false;toast(/rate|limit|seconds/i.test(err.message)?'Te veel mails tegelijk. Probeer het over een tijdje.':'Versturen lukte niet: '+err.message)}});
+ const lf=$('loginform');if(lf)lf.addEventListener('submit',async e=>{e.preventDefault();const b=lf.querySelector('button');b.disabled=true;if(!await sendLink($('login-mail').value.trim()))b.disabled=false});
  const cf=$('codeform');if(cf)cf.addEventListener('submit',async e=>{e.preventDefault();const b=cf.querySelector('button');b.disabled=true;
   try{await useRefresh($('login-code').value.trim());syncProfile();school=null;closeSheet();toast('Ingelogd als '+S.auth.email);render()}
   catch(err){b.disabled=false;toast(err.dead?'Deze code werkt niet (meer). Vraag een nieuwe link aan.':'Geen verbinding. Probeer het opnieuw.')}})}
@@ -343,12 +343,13 @@ V.onboard=()=>{
  <div class="how"><b class="n">2</b><p><b>Telefoon weg.</b> Elke minuut is een punt. Met je squad krijg je 50% extra, buiten bij een sticker +5.</p></div>
  <div class="how"><b class="n">3</b><p><b>Wissel in bij de kantine.</b> Je punten worden een QR-code voor een gezond broodje.</p></div>
  <button class="btn sun full" data-act="ob" data-arg="1">Doe mee</button></div>`;
- if(obStep===1) return `<div class="pad stack">${st}<h1>Hoe heet je?</h1><p class="muted">Je naam blijft op deze telefoon.</p>
+ if(obStep===1) return `<div class="pad stack">${st}<h1>Hoe heet je?</h1><p class="muted">Met je e-mail doe je mee aan het schoolklassement. Zonder e-mail blijft alles op deze telefoon.</p>
  <label class="stack"><b>Naam</b><input id="ob-nick" maxlength="18" value="${esc(S._nick||'')}" placeholder="Je naam" autocomplete="off"></label>
+ <label class="stack"><b>E-mail <span class="muted small">(voor het schoolklassement, mag leeg)</span></b><input id="ob-mail" type="email" inputmode="email" autocomplete="email" value="${esc(S._mail||'')}" placeholder="jouw@school.nl"></label>
  <button class="btn sun full" data-act="ob" data-arg="2">Volgende</button></div>`;
  return `<div class="pad stack">${st}<h1>Wat de app wél en níét weet</h1>
  <div class="card ok stack"><h3>Wel</h3><p>Wanneer je pauze start en stopt, bij welk Pauzepunt, en of je in een squad zat.</p></div>
- <div class="card stack"><h3>Niet</h3><p>Je berichten, apps, foto's, contacten of je locatie. De app gebruikt geen GPS. Alles blijft op deze telefoon, tenzij je later inlogt voor het schoolklassement.</p></div>
+ <div class="card stack"><h3>Niet</h3><p>Je berichten, apps, foto's, contacten of je locatie. De app gebruikt geen GPS. Alles blijft op deze telefoon, tenzij je je e-mail invult voor het schoolklassement.</p></div>
  <label class="row"><input type="checkbox" id="ob-ok" style="width:24px;height:24px"><span>Ik snap hoe de app werkt en doe mee</span></label>
  <label class="row"><input type="checkbox" id="ob-ouder" style="width:24px;height:24px"><span>Ik ben 16+, of mijn ouder of verzorger gaf toestemming</span></label>
  <button class="btn sun full" data-act="ob" data-arg="3">Start met 50 welkomstpunten</button></div>`;
@@ -532,8 +533,8 @@ const ACT={
  tab:a=>{view=a;closeSheet();render()},
  view:a=>{view=a;kResult=null;render()},
  ob:a=>{
-  if(a==='2'){const n=$('ob-nick').value.trim();if(n.length<2){toast('Vul je naam in (minimaal 2 letters)');return}S._nick=n}
-  if(a==='3'){if(!$('ob-ok').checked||!$('ob-ouder').checked){toast('Vink beide vakjes aan om mee te doen');return}S.profile={nick:S._nick,created:Date.now()};delete S._nick;addPts(50,'Welkomstbonus');save();syncProfile();view='home';render();if(pendingTag){const t=pendingTag;pendingTag=null;startPause(t)}return}
+  if(a==='2'){const n=$('ob-nick').value.trim();if(n.length<2){toast('Vul je naam in (minimaal 2 letters)');return}const m=$('ob-mail').value.trim();if(m&&!$('ob-mail').checkValidity()){toast('Dit e-mailadres klopt niet');return}S._nick=n;S._mail=m}
+  if(a==='3'){if(!$('ob-ok').checked||!$('ob-ouder').checked){toast('Vink beide vakjes aan om mee te doen');return}S.profile={nick:S._nick,created:Date.now()};const mail=S._mail;delete S._nick;delete S._mail;addPts(50,'Welkomstbonus');save();syncProfile();view='home';render();if(mail)sendLink(mail);if(pendingTag){const t=pendingTag;pendingTag=null;startPause(t)}return}
   obStep=+a;render()},
  tap:()=>tapSheet(),
  nfc:()=>nfcScan(),
