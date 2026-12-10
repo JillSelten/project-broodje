@@ -231,7 +231,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '2.2';
+const VERSION = '2.3';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -304,7 +304,7 @@ function startPause(tagId){
 }
 function finishPause(offMs,how){
  const a=S.active;if(!a)return;
- if(NATIVE)NATIVE.unpin();
+ if(NATIVE){offMs=how==='nood'||!a.pinnedAt?0:Date.now()-a.pinnedAt;NATIVE.unpin()} // op Android telt alleen vastgezette tijd
  if(a.sid&&S.auth){sb('/rest/v1/rpc/end_pause',{p_id:a.sid,p_squad:!!a.squadOk}).catch(()=>{});school=null}
  const mins=Math.floor(Math.min(Math.max(offMs,0),CAP*60000)/60000);
  const ok=mins>=MINMIN;
@@ -412,6 +412,8 @@ function bindSquadForms(){
 }
 V.active=()=>{
  const a=S.active, tag=TAGS.find(t=>t.id===a.tag);
+ // Android vraagt altijd zelf "App vastzetten?"; een gewone app kan die vraag niet overslaan. Dus: geen punten zonder vastzetten.
+ if(NATIVE&&!a.pinnedAt) return `<div class="dark"><div class="stack" style="position:relative;margin:auto 0"><div class="moon"></div><h2 style="text-align:center">Zet je telefoon vast</h2><p style="text-align:center;opacity:.85">Tik in de melding van Android op <b>Vastzetten</b>. Je pauze telt pas als je telefoon vastzit.</p><button class="btn sun full" data-act="pinagain">Vastzetten</button><button class="btn ghost full" data-act="cancelp">Annuleren</button></div></div>`;
  const stars=Array.from({length:26},(_,i)=>{const r=fnv('s'+i);return `<i class="star" style="left:${r%100}%;top:${(r>>8)%60}%"></i>`}).join('');
  return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px">${tag?`<span class="chip">${esc(tag.name)}${tag.zone==='buiten'?' · +5':''}</span>`:''}${a.squadOk?`<span class="chip">Squad +50%</span>`:''}</div></div>
  <div style="position:relative"><div class="moon"></div><p class="timer" id="tm">00:00</p><h2 style="text-align:center;margin-top:12px">${NATIVE?'Je telefoon is vastgezet':'Telefoon weg, gesprek aan'}</h2><p style="text-align:center;opacity:.8;margin-top:8px">Leg je telefoon weg. Klaar met pauze? Druk op Pauze klaar${tag?' of tik opnieuw op de sticker':''}.</p>${a.peeks?`<p style="text-align:center;color:var(--sun);font-weight:800;margin-top:8px">Je hebt ${a.peeks}× gespiekt</p>`:''}</div>
@@ -421,7 +423,7 @@ V.result=()=>{
  const r=result||{total:0,ok:false,mins:0};
  const colors=['#FFC93C','#FF6B6B','#5BC0EB','#3DBE7A'];
  const conf=r.total?Array.from({length:22},(_,i)=>`<i class="conf" style="left:${(i*37)%100}%;background:${colors[i%4]};animation-delay:${(i%7)*.12}s"></i>`).join(''):'';
- const msg=r.ok?(r.how==='nood'?'Je minuten tellen mee, de bonus niet. Volgende keer de hele pauze vast?':r.mins>=20?'Wat een pauze! Echt even weg geweest.':'Nice! Elke minuut telt.'):('Iets te kort voor punten. Minimaal '+MINMIN+' minuten offline.');
+ const msg=r.how==='nood'?'Je hebt je telefoon losgemaakt, dus deze pauze telt niet. Volgende keer de hele pauze vast?':r.ok?(r.mins>=20?'Wat een pauze! Echt even weg geweest.':'Nice! Elke minuut telt.'):('Iets te kort voor punten. Minimaal '+MINMIN+' minuten offline.');
  return `<div class="burst">${conf}<p class="muted" style="font-weight:800">${r.ok?r.mins+' minuten offline':'Pauze voorbij'}</p><p class="big">+${fmt(r.total)}</p><h2>${msg}</h2></div>
  <div class="pad stack"><div class="lines"><div><span>Offline punten</span><b>+${fmt(r.base||0)}</b></div><div><span>Squadbonus${r.squadN?' ('+r.squadN+' personen)':''}</span><b>+${fmt(r.squad||0)}</b></div><div><span>Buitenbonus</span><b>+${r.out||0}</b></div><div><span>Nieuw saldo</span><b>${fmt(balance())} pt</b></div></div>
  <button class="btn sun full" data-act="tab" data-arg="shop">Naar de winkel</button><button class="btn ghost full" data-act="tab" data-arg="home">Terug</button></div>`;
@@ -514,8 +516,8 @@ function render(){
 }
 function tick(){
  // Losgemaakt via de Android-gebaren (terug + overzicht vasthouden) telt als noodstop
- if(NATIVE&&S.active){if(NATIVE.isPinned())S.active.pinned=true;else if(S.active.pinned){finishPause(Date.now()-S.active.start,'nood');return}}
- if(view==='active'&&S.active&&$('tm')){const s=Math.floor((Date.now()-S.active.start)/1000);$('tm').textContent=pad2(Math.floor(s/60))+':'+pad2(s%60)}
+ if(NATIVE&&S.active){const a=S.active;if(NATIVE.isPinned()){if(!a.pinnedAt){a.pinnedAt=Date.now();save();if(view==='active')render()}}else if(a.pinnedAt){finishPause(0,'nood');return}}
+ if(view==='active'&&S.active&&$('tm')){const s=Math.floor((Date.now()-(S.active.pinnedAt||S.active.start))/1000);$('tm').textContent=pad2(Math.floor(s/60))+':'+pad2(s%60)}
  if(view==='voucher')drawQR();
 }
 setInterval(tick,1000);
@@ -549,6 +551,8 @@ const ACT={
  sqleave:()=>{S.sq=null;save();closeSheet();render()},
  close:()=>closeSheet(),
  end:()=>finishPause(Date.now()-S.active.start,'klaar'),
+ pinagain:()=>{if(NATIVE)NATIVE.pin()},
+ cancelp:()=>{if(NATIVE)NATIVE.unpin();S.active=null;save();view='home';render();toast('Pauze geannuleerd')},
  gotit:a=>{const v=S.vouchers.find(x=>x.id===a);if(v){v.status='redeemed';v.redeemedAt=Date.now();save()}render()},
  buy:a=>{const r=REWARDS.find(x=>x.id===a);sheet(`<div class="stack"><h2>${esc(r.name)} voor ${r.pts} punten?</h2><p class="muted">Je krijgt een voucher die je bij de kantine laat zien. De punten gaan er meteen af.</p><button class="btn sun full" data-act="buy2" data-arg="${r.id}">Ja, maak voucher</button><button class="btn ghost full" data-act="close">Nee</button></div>`)},
  buy2:a=>{const i=REWARDS.findIndex(x=>x.id===a),r=REWARDS[i];if(balance()<r.pts){toast('Niet genoeg punten');return}const v={id:'v'+Date.now(),code:newVoucherCode(i),reward:r.id,name:r.name,pts:r.pts,created:Date.now(),status:'open'};S.vouchers.push(v);addPts(-r.pts,'Voucher: '+r.name);save();closeSheet();openVoucher=v.id;view='voucher';render()},
