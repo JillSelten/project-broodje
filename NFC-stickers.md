@@ -23,7 +23,6 @@ Zet op elke sticker één link (een *URL-record*). Tikt iemand met PauzePraat op
 | Aula, zitbanken | binnen | `pauzepraat://tik#tik-aula` |
 | Schoolplein, bankjes | buiten | `pauzepraat://tik#tik-plein-bank` |
 | Pingpongtafel | buiten | `pauzepraat://tik#tik-pingpong` |
-| Voetbalveldje | buiten | `pauzepraat://tik#tik-veld` |
 
 Buiten-stickers geven +5 punten. De pingpongtafel telt ook als challenge.
 
