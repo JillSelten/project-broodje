@@ -182,7 +182,19 @@ async function loadSchool(period){
 function loginSheet(){sheet(`<div class="stack"><h2>Inloggen met e-mail</h2><p class="muted">Je krijgt een mail met een inloglink. Open die op <b>deze telefoon</b>. Daarna tellen je pauzes mee in het schoolklassement.</p>
  <form id="loginform" class="stack"><input id="login-mail" type="email" inputmode="email" autocomplete="email" placeholder="jouw@school.nl" required><button class="btn sun full">Stuur inloglink</button></form>
  <p class="tiny muted">Naar de server gaan alleen je naam, e-mail en de start- en eindtijd van je pauzes.</p></div>`)}
-window.updateDone = r => toast(r==='zelfde'?'Je hebt al de nieuwste versie':'Geen update gevonden. Heb je internet?');
+// update-knop zoekt alleen; installeren pas na "Updaten". De APK kan het nieuwe bestand al hebben ('zelfde'), dan is herladen genoeg.
+const newer = (a,b) => { const x=a.split('.').map(Number), y=b.split('.').map(Number); for(let i=0;i<Math.max(x.length,y.length);i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0) } return false };
+console.assert(newer('1.10','1.9') && !newer('1.7','1.7') && !newer('1.6','1.7'), 'newer');
+async function findUpdate(){
+ toast('Zoeken naar update…');
+ try{
+  const html=await (await fetch(PAGES+'index.html?t='+Date.now(),{cache:'no-store'})).text(), v=(html.match(/const VERSION = '([\d.]+)'/)||[])[1];
+  if(!v) throw 0;
+  if(!newer(v,VERSION)){toast('Je hebt de nieuwste versie ('+VERSION+')');return}
+  sheet(`<div class="stack"><h2>Versie ${esc(v)} is er</h2><p class="muted">Je hebt nu versie ${VERSION}. Je punten en vouchers blijven bewaard.</p><button class="btn sun full" data-act="upd2">Updaten</button><button class="btn ghost full" data-act="close">Later</button></div>`);
+ }catch(e){toast('Kon niet zoeken. Heb je internet?')}
+}
+window.updateDone = r => r==='fout'?toast('Updaten lukte niet. Heb je internet?'):location.reload();
 const CAP = 30, MINMIN = 2;
 const PAUSES = [['10:15','10:35'],['12:30','13:00']];
 const TAGS = [
@@ -209,7 +221,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '1.7';
+const VERSION = '1.8';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -546,7 +558,8 @@ const ACT={
  kopieer:()=>{const k=$('kc');k.select();(navigator.clipboard?navigator.clipboard.writeText(k.value):Promise.reject()).catch(()=>document.execCommand('copy')).then(()=>toast('Gekopieerd. Ga terug naar de app.'))},
  logout:()=>{S.auth=null;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
- upd:()=>{if(NATIVE&&NATIVE.update){toast('Zoeken naar update…');NATIVE.update()}else location.reload()}
+ upd:()=>findUpdate(),
+ upd2:()=>{closeSheet();toast('Updaten…');if(NATIVE&&NATIVE.update)NATIVE.update();else location.replace(location.pathname+'?v='+Date.now())}
 };
 document.addEventListener('click',e=>{
  if(e.target.id==='scrim'){closeSheet();return}
