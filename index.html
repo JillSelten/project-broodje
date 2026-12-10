@@ -152,11 +152,16 @@ window.broodjeTag = id => startPause(id);
 const SB = 'https://pbubrzvoxukssaiodosw.supabase.co', SBK = 'sb_publishable_bGf2gXKejA8eFPfwuG-XGQ_gRSsN7dQ'; // publieke sleutel; RLS beschermt de data
 let school = null; // {period, rows, err}
 function setAuth(at,rt,exp){const p=JSON.parse(atob(at.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));S.auth={at,rt,exp:Date.now()+exp*1000,email:p.email,id:p.sub};save()}
+async function useRefresh(rt){
+ const r=await fetch(SB+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:rt})});
+ if(!r.ok){const e=new Error('code');e.dead=r.status===400||r.status===401;throw e}
+ const j=await r.json();setAuth(j.access_token,j.refresh_token,j.expires_in);
+}
+// oudere APK's kennen pauzepraat:// niet: de mail opent de webpagina (?app=1), die een koppelcode toont om in de app te plakken
+const PAGES='https://jillselten.github.io/project-broodje/';
 async function sb(path,body,extra){
  if(S.auth&&Date.now()>S.auth.exp-60000){
-  const r=await fetch(SB+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:S.auth.rt})});
-  if(!r.ok){if(r.status===400||r.status===401){S.auth=null;save()}throw new Error('Log opnieuw in')}
-  const j=await r.json();setAuth(j.access_token,j.refresh_token,j.expires_in);
+  try{await useRefresh(S.auth.rt)}catch(e){if(e.dead){S.auth=null;save()}throw new Error('Log opnieuw in')}
  }
  const h={apikey:SBK,'Content-Type':'application/json',...extra};if(S.auth)h.Authorization='Bearer '+S.auth.at;
  const r=await fetch(SB+path,{method:'POST',headers:h,body:JSON.stringify(body||{})}),t=await r.text(),j=t?JSON.parse(t):null;
@@ -204,7 +209,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '1.6';
+const VERSION = '1.7';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -218,7 +223,9 @@ S={...fresh(),...S};
 const save = () => {try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let view = S.profile ? 'home' : 'onboard', obStep = 0, rankTab = 'week', starter = Math.floor(Math.random()*STARTERS.length), result = null, openVoucher = null, pendingTag = null, kResult = null;
 
-const balance = () => S.ledger.reduce((a,l)=>a+l.pts,0);
+const balance = () => Math.round(S.ledger.reduce((a,l)=>a+l.pts,0)*100)/100;
+const fmt = n => (+n).toLocaleString('nl-NL',{maximumFractionDigits:2});
+const PPS = 1/60; // punten per seconde offline (0,0167): een volle minuut blijft 1 punt
 const addPts = (pts,why) => S.ledger.push({t:Date.now(),pts,why});
 const weekStart = () => {const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()};
 const weekMins = () => S.sessions.filter(s=>s.end>=weekStart()).reduce((a,s)=>a+s.mins,0);
@@ -249,8 +256,11 @@ const icon = (n,cls='') => `<svg class="${cls}" aria-hidden="true"><use href="#i
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
 function sheet(html){$('sheet').innerHTML=html;$('scrim').classList.add('on');bindSquadForms();
  const lf=$('loginform');if(lf)lf.addEventListener('submit',async e=>{e.preventDefault();const m=$('login-mail').value.trim(),b=lf.querySelector('button');b.disabled=true;
-  try{await sb('/auth/v1/otp?redirect_to='+encodeURIComponent(NATIVE?'pauzepraat://login':location.origin+location.pathname),{email:m,create_user:true});sheet(`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon om in te loggen.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
-  catch(err){b.disabled=false;toast(/rate|limit|seconds/i.test(err.message)?'Te veel mails tegelijk. Probeer het over een tijdje.':'Versturen lukte niet: '+err.message)}})}
+  try{await sb('/auth/v1/otp?redirect_to='+encodeURIComponent(NATIVE?PAGES+'?app=1':location.origin+location.pathname),{email:m,create_user:true});sheet(NATIVE?`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon. Je browser laat dan een <b>koppelcode</b> zien: kopieer die en plak hem hier.</p><form id="codeform" class="stack"><input id="login-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Plak de koppelcode" required><button class="btn sun full">Inloggen</button></form></div>`:`<div class="stack"><h2>Check je mail</h2><p>We hebben een link gestuurd naar <b>${esc(m)}</b>. Open hem op deze telefoon om in te loggen.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
+  catch(err){b.disabled=false;toast(/rate|limit|seconds/i.test(err.message)?'Te veel mails tegelijk. Probeer het over een tijdje.':'Versturen lukte niet: '+err.message)}});
+ const cf=$('codeform');if(cf)cf.addEventListener('submit',async e=>{e.preventDefault();const b=cf.querySelector('button');b.disabled=true;
+  try{await useRefresh($('login-code').value.trim());syncProfile();school=null;closeSheet();toast('Ingelogd als '+S.auth.email);render()}
+  catch(err){b.disabled=false;toast(err.dead?'Deze code werkt niet (meer). Vraag een nieuwe link aan.':'Geen verbinding. Probeer het opnieuw.')}})}
 function closeSheet(){$('scrim').classList.remove('on')}
 
 
@@ -281,7 +291,8 @@ function finishPause(offMs,how){
  const mins=Math.floor(Math.min(Math.max(offMs,0),CAP*60000)/60000);
  const ok=mins>=MINMIN;
  const bonus=ok&&how!=='nood';
- const base=ok?mins:0, squad=bonus&&a.squadOk?Math.round(base*.5):0, out=bonus&&a.zone==='buiten'?5:0, total=base+squad+out;
+ const r2=n=>Math.round(n*100)/100, secs=Math.floor(Math.min(Math.max(offMs,0),CAP*60000)/1000);
+ const base=ok?r2(secs*PPS):0, squad=bonus&&a.squadOk?r2(base*.5):0, out=bonus&&a.zone==='buiten'?5:0, total=r2(base+squad+out);
  S.sessions.push({start:a.start,end:Date.now(),mins:ok?mins:0,zone:a.zone,tag:a.tag,squad:a.squadOk?1:0,pts:total,how});
  if(total) addPts(total,'Pauze ('+mins+' min)');
  result={mins,base,squad,out,total,how,ok,squadN:a.squadN};
@@ -344,11 +355,11 @@ V.home=()=>{
  const b=balance(), next=REWARDS.filter(r=>r.icon==='sandwich').sort((x,y)=>x.pts-y.pts)[0], pct=Math.min(100,Math.round(b/next.pts*100));
  const tc=todaysChallenges()[0], wm=weekMins();
  return `<div class="hero">${scene()}
- <div class="hello"><div><p class="small" style="font-weight:800">Hoi ${esc(S.profile.nick)}</p><h1>Klaar voor pauze?</h1></div><span class="pts num">${b} pt</span></div>
+ <div class="hello"><div><p class="small" style="font-weight:800">Hoi ${esc(S.profile.nick)}</p><h1>Klaar voor pauze?</h1></div><span class="pts num">${fmt(b)} pt</span></div>
  <button class="sunbtn" data-act="start" data-arg="">Start<br>pauze<small>telefoon weg</small></button></div>
  <div class="under"><button class="chip" data-act="squad">${squadLabel()}</button><button class="chip" data-act="tap">${icon('nfc','')} Sticker of plek</button>${S.settings.pauseOnly?`<span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span>`:''}</div>
  <div class="pad stack">
- <div class="card stack"><div class="row"><svg style="width:56px;height:42px"><use href="#i-sandwich"/></svg><div class="grow"><h3>${b>=next.pts?'Je hebt genoeg voor een broodje!':'Nog '+(next.pts-b)+' punten tot een broodje'}</h3><p class="muted small">${esc(next.name)} kost ${next.pts} punten</p></div></div><div class="prog"><i style="width:${pct}%"></i></div></div>
+ <div class="card stack"><div class="row"><svg style="width:56px;height:42px"><use href="#i-sandwich"/></svg><div class="grow"><h3>${b>=next.pts?'Je hebt genoeg voor een broodje!':'Nog '+fmt(next.pts-b)+' punten tot een broodje'}</h3><p class="muted small">${esc(next.name)} kost ${next.pts} punten</p></div></div><div class="prog"><i style="width:${pct}%"></i></div></div>
  <div class="card row"><div class="grow"><p class="muted small">Deze week offline</p><p class="num" style="font-size:30px">${wm} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:30px">${S.sessions.filter(s=>s.end>=weekStart()&&s.mins).length}</p></div></div>
  <button class="card ch" data-act="tab" data-arg="feed" style="text-align:left;width:100%"><div><p class="muted small">Challenge van vandaag</p><h3>${esc(tc.t)}</h3></div>${chDoneToday(tc.id)?`<span class="done">${icon('check','')}</span>`:'<span class="price">+10</span>'}</button>
  ${S.vouchers.some(v=>v.status==='open')?`<button class="btn ghost full" data-act="tab" data-arg="shop">Je hebt een open voucher</button>`:''}
@@ -392,13 +403,13 @@ V.result=()=>{
  const colors=['#FFC93C','#FF6B6B','#5BC0EB','#3DBE7A'];
  const conf=r.total?Array.from({length:22},(_,i)=>`<i class="conf" style="left:${(i*37)%100}%;background:${colors[i%4]};animation-delay:${(i%7)*.12}s"></i>`).join(''):'';
  const msg=r.ok?(r.how==='nood'?'Je minuten tellen mee, de bonus niet. Volgende keer de hele pauze vast?':r.mins>=20?'Wat een pauze! Echt even weg geweest.':'Nice! Elke minuut telt.'):('Iets te kort voor punten. Minimaal '+MINMIN+' minuten offline.');
- return `<div class="burst">${conf}<p class="muted" style="font-weight:800">${r.ok?r.mins+' minuten offline':'Pauze voorbij'}</p><p class="big">+${r.total}</p><h2>${msg}</h2></div>
- <div class="pad stack"><div class="lines"><div><span>Offline minuten</span><b>+${r.base||0}</b></div><div><span>Squadbonus${r.squadN?' ('+r.squadN+' personen)':''}</span><b>+${r.squad||0}</b></div><div><span>Buitenbonus</span><b>+${r.out||0}</b></div><div><span>Nieuw saldo</span><b>${balance()} pt</b></div></div>
+ return `<div class="burst">${conf}<p class="muted" style="font-weight:800">${r.ok?r.mins+' minuten offline':'Pauze voorbij'}</p><p class="big">+${fmt(r.total)}</p><h2>${msg}</h2></div>
+ <div class="pad stack"><div class="lines"><div><span>Offline punten</span><b>+${fmt(r.base||0)}</b></div><div><span>Squadbonus${r.squadN?' ('+r.squadN+' personen)':''}</span><b>+${fmt(r.squad||0)}</b></div><div><span>Buitenbonus</span><b>+${r.out||0}</b></div><div><span>Nieuw saldo</span><b>${fmt(balance())} pt</b></div></div>
  <button class="btn sun full" data-act="tab" data-arg="shop">Naar de winkel</button><button class="btn ghost full" data-act="tab" data-arg="home">Terug</button></div>`;
 };
 V.shop=()=>{
  const b=balance(), open=S.vouchers.filter(v=>v.status==='open');
- return `<div class="pad stack"><div class="row"><h1 class="grow">Winkel</h1><span class="pts num" style="border:1px solid var(--line)">${b} pt</span></div>
+ return `<div class="pad stack"><div class="row"><h1 class="grow">Winkel</h1><span class="pts num" style="border:1px solid var(--line)">${fmt(b)} pt</span></div>
  ${open.length?`<h3>Mijn vouchers</h3>${open.map(v=>`<button class="card row" style="width:100%;text-align:left" data-act="voucher" data-arg="${v.id}"><svg style="width:48px;height:36px"><use href="#i-${REWARDS.find(r=>r.id===v.reward)?.icon||'sandwich'}"/></svg><span class="grow"><b>${esc(v.name)}</b><br><span class="muted small">Gekocht ${new Date(v.created).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})}</span></span><span class="btn sm sun">Toon code</span></button>`).join('')}`:''}
  <h3>Inwisselen</h3>
  ${REWARDS.map(r=>`<div class="card reward"><svg><use href="#i-${r.icon}"/></svg><div><b>${esc(r.name)}</b><p class="muted small">${esc(r.note)}</p><p class="price">${r.pts} pt</p></div>${b>=r.pts?`<button class="btn sm sun" data-act="buy" data-arg="${r.id}">Kies</button>`:`<span class="muted tiny" style="text-align:right">nog ${r.pts-b}</span>`}</div>`).join('')}
@@ -451,7 +462,7 @@ V.me=()=>{
  <button class="btn ghost full" data-act="upd">Zoek naar update</button>
  <div class="card row"><div class="grow"><p class="muted small">Offline totaal</p><p class="num" style="font-size:26px">${tot} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:26px">${S.sessions.filter(s=>s.mins).length}</p></div><div class="grow"><p class="muted small">Broodjes</p><p class="num" style="font-size:26px">${red}</p></div></div>
  <div class="badges">${B.map(([n,on])=>`<div class="badge ${on?'on':''}"><span>${icon(on?'check':'nfc','')}</span>${n}</div>`).join('')}</div>
- <h3>Geschiedenis</h3>${S.ledger.length?`<div class="lines">${S.ledger.slice(-8).reverse().map(l=>`<div><span class="small">${esc(l.why)}<br><span class="muted tiny">${new Date(l.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})} ${hm(l.t)}</span></span><b>${l.pts>0?'+':''}${l.pts}</b></div>`).join('')}</div>`:'<p class="muted">Nog niets. Start je eerste pauze!</p>'}
+ <h3>Geschiedenis</h3>${S.ledger.length?`<div class="lines">${S.ledger.slice(-8).reverse().map(l=>`<div><span class="small">${esc(l.why)}<br><span class="muted tiny">${new Date(l.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})} ${hm(l.t)}</span></span><b>${l.pts>0?'+':''}${fmt(l.pts)}</b></div>`).join('')}</div>`:'<p class="muted">Nog niets. Start je eerste pauze!</p>'}
  <h3>Instellingen</h3>
  <label class="card switch"><span><b>Alleen tijdens pauzetijden</b><br><span class="muted tiny">${PAUSES.map(p=>p.join('–')).join(' en ')}</span></span><input type="checkbox" id="set-pause" ${S.settings.pauseOnly?'checked':''}></label>
  <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Zonder inloggen staat alles alleen op deze telefoon. Log je in, dan gaan je naam, e-mail en de start- en eindtijd van je pauzes naar de server (in de EU) voor het schoolklassement. Uitloggen kan altijd.</p></details>
@@ -532,6 +543,7 @@ const ACT={
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
  // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
  login:()=>loginSheet(),
+ kopieer:()=>{const k=$('kc');k.select();(navigator.clipboard?navigator.clipboard.writeText(k.value):Promise.reject()).catch(()=>document.execCommand('copy')).then(()=>toast('Gekopieerd. Ga terug naar de app.'))},
  logout:()=>{S.auth=null;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>{if(NATIVE&&NATIVE.update){toast('Zoeken naar update…');NATIVE.update()}else location.reload()}
@@ -543,7 +555,8 @@ document.addEventListener('click',e=>{
 });
 
 /* boot */
-if(/[#&](access_token|error)=/.test(location.hash)){const h=location.hash;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}setTimeout(()=>broodjeLogin(h))}
+if(/[#&](access_token|error)=/.test(location.hash)){const h=location.hash;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}const app=/[?&]app=1/.test(location.search)&&!NATIVE,q=new URLSearchParams(h.slice(1));
+ setTimeout(()=>app&&q.get('refresh_token')?sheet(`<div class="stack"><h2>Bijna ingelogd</h2><p>Kopieer deze koppelcode en plak hem in de PauzePraat-app.</p><input id="kc" readonly value="${esc(q.get('refresh_token'))}" style="font-family:monospace"><button class="btn sun full" data-act="kopieer">Kopieer koppelcode</button><p class="tiny muted">Deel deze code met niemand: hij logt in op jouw account.</p></div>`):broodjeLogin(h))}
 if(!Array.isArray(S.used))S.used=[];
 if(S.active) view='active';
 /* zelfcheck van de offline codes */
