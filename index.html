@@ -205,7 +205,7 @@ async function findUpdate(){
  }catch(e){toast('Kon niet zoeken. Heb je internet?')}
 }
 window.updateDone = r => r==='fout'?toast('Updaten lukte niet. Heb je internet?'):location.reload();
-const CAP = 30, MINMIN = 2, SQUAD_DRINK_MIN = 15;
+const CAP = 30, MINMIN = 2, SQUAD_DRINK_MIN = 210; // 3,5 uur samen = gratis drinken
 const PAUSES = [['10:15','10:35'],['12:30','13:00']];
 const TAGS = [
  {id:'kantine-1',name:'Kantine, tafel 1',zone:'binnen'},
@@ -230,7 +230,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '2.4';
+const VERSION = '2.5';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -314,10 +314,10 @@ function finishPause(offMs,how){
  const base=ok?r2(secs*PPS):0, squad=0, out=bonus&&a.zone==='buiten'?5:0, total=r2(base+squad+out);
  const got=total?addPts(total,'Pauze ('+mins+' min)'):0;
  S.sessions.push({start:a.start,end:Date.now(),mins:ok?mins:0,zone:a.zone,tag:a.tag,squad:a.squadOk?1:0,pts:got,how});
- // squadpauze van minstens SQUAD_DRINK_MIN minuten levert 1x per dag een voucher voor gratis drinken op
- const di=REWARDS.findIndex(r=>r.id==='drinken'), drink=bonus&&a.squadOk&&mins>=SQUAD_DRINK_MIN&&!S.vouchers.some(v=>v.reward==='drinken'&&dayKey(new Date(v.created))===dayKey());
- if(drink)S.vouchers.push({id:'v'+Date.now(),code:newVoucherCode(di),reward:'drinken',name:REWARDS[di].name,pts:0,created:Date.now(),status:'open'});
- result={mins,base,squad,out,total:got,capped:got<total,drink,how,ok,squadN:a.squadN};
+ // squadminuten sparen: elke SQUAD_DRINK_MIN minuten samen (3,5 uur) levert een voucher voor gratis drinken op
+ const di=REWARDS.findIndex(r=>r.id==='drinken');let drink=0;
+ if(bonus&&a.squadOk){S.squadMins=(S.squadMins||0)+mins;while(S.squadMins>=SQUAD_DRINK_MIN){S.squadMins-=SQUAD_DRINK_MIN;drink++;S.vouchers.push({id:'v'+Date.now()+drink,code:newVoucherCode(di),reward:'drinken',name:REWARDS[di].name,pts:0,created:Date.now(),status:'open'})}}
+ result={mins,base,squad,out,total:got,capped:got<total,drink,sq:bonus&&a.squadOk,how,ok,squadN:a.squadN};
  S.active=null;save();view='result';render();
 }
 /* Kijkt iemand tijdens de pauze in de app, dan tellen we dat als "gespiekt" (alleen ter info). */
@@ -350,7 +350,7 @@ V.onboard=()=>{
  if(obStep===0) return `<div class="hero" style="height:230px">${scene()}<div class="hello"><h1>PauzePraat</h1></div></div>
  <div class="pad stack">${st}<h2>Leg je telefoon weg, verdien een broodje</h2>
  <div class="how"><b class="n">1</b><p><b>Start je pauze.</b> Druk op de zon, of tik op een Pauzepunt-sticker als je school die heeft.</p></div>
- <div class="how"><b class="n">2</b><p><b>Telefoon weg.</b> Elke minuut is een punt. Samen met je squad krijg je na 15 minuten gratis drinken. Buiten bij een sticker +5.</p></div>
+ <div class="how"><b class="n">2</b><p><b>Telefoon weg.</b> Elke minuut is een punt. Samen met je squad spaar je tijd: na 3,5 uur samen krijg je gratis drinken. Buiten bij een sticker +5.</p></div>
  <div class="how"><b class="n">3</b><p><b>Wissel in bij de kantine.</b> Je punten worden een QR-code voor een gezond broodje.</p></div>
  <button class="btn sun full" data-act="ob" data-arg="1">Doe mee</button></div>`;
  if(obStep===1) return `<div class="pad stack">${st}<h1>Hoe heet je?</h1><p class="muted">Met je e-mail doe je mee aan het schoolklassement. Zonder e-mail blijft alles op deze telefoon.</p>
@@ -401,13 +401,13 @@ function tapSheet(end){
 function squadLabel(){const q=sqActive();return !q?'Squad starten':q.role==='host'?'Squad: jij + '+q.members.length:'Squad: je doet mee'}
 function squadSheet(){
  const q=sqActive(), big=s=>`<p class="code" style="text-align:center">${s}</p>`;
- if(!q) return sheet(`<div class="stack"><h2>Squad Mode</h2><p class="muted">Samen pauze houden? Na 15 minuten samen krijgt iedereen een voucher voor gratis drinken. Eén persoon start de squad, de rest doet mee met de code.</p>
+ if(!q) return sheet(`<div class="stack"><h2>Squad Mode</h2><p class="muted">Samen pauze houden? Je spaart samen tijd: na 3,5 uur samen pauzeren krijg je een voucher voor gratis drinken. Gespaard: <b>${S.squadMins||0} van ${SQUAD_DRINK_MIN} min</b>. Eén persoon start de squad, de rest doet mee met de code.</p>
  <button class="btn sun full" data-act="sqhost">Ik start een squad</button>
  <form id="sqjoin" class="stack"><label class="stack"><b>Of doe mee met een code</b><input id="sq-code" inputmode="numeric" maxlength="6" placeholder="6 cijfers" autocomplete="off"></label><button class="btn ghost full">Doe mee</button></form></div>`);
  if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<p class="small">Start daarna allemaal je pauze. De squad blijft 15 minuten klaarstaan.</p><button class="btn sun full" data-act="close">Klaar</button><button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
  sheet(`<div class="stack"><h2>Jouw squad</h2><p class="muted">Laat je vrienden deze code intypen:</p>${big(q.code)}
  <form id="sqconf" class="stack"><label class="stack"><b>Typ hun bevestigcode</b><input id="sq-conf" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"></label><button class="btn ghost full">Toevoegen</button></form>
- <p><b>${q.members.length}</b> ${q.members.length===1?'vriend doet':'vrienden doen'} mee${q.members.length?'':'. Na 15 minuten samen krijgt iedereen gratis drinken, zodra er minstens één meedoet'}.</p>
+ <p><b>${q.members.length}</b> ${q.members.length===1?'vriend doet':'vrienden doen'} mee${q.members.length?'':'. De tijd telt mee voor gratis drinken zodra er minstens één meedoet'}.</p>
  <button class="btn sun full" data-act="close">Klaar</button><button class="btn ghost full" data-act="sqleave">Squad stoppen</button></div>`);
 }
 function bindSquadForms(){
@@ -419,7 +419,7 @@ V.active=()=>{
  // Android vraagt altijd zelf "App vastzetten?"; een gewone app kan die vraag niet overslaan. Dus: geen punten zonder vastzetten.
  if(NATIVE&&!a.pinnedAt) return `<div class="dark"><div class="stack" style="position:relative;margin:auto 0"><div class="moon"></div><h2 style="text-align:center">Zet je telefoon vast</h2><p style="text-align:center;opacity:.85">Tik in de melding van Android op <b>Vastzetten</b>. Je pauze telt pas als je telefoon vastzit.</p><button class="btn sun full" data-act="pinagain">Vastzetten</button><button class="btn ghost full" data-act="cancelp">Annuleren</button></div></div>`;
  const stars=Array.from({length:26},(_,i)=>{const r=fnv('s'+i);return `<i class="star" style="left:${r%100}%;top:${(r>>8)%60}%"></i>`}).join('');
- return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px">${tag?`<span class="chip">${esc(tag.name)}${tag.zone==='buiten'?' · +5':''}</span>`:''}${a.squadOk?`<span class="chip">Squad: drinken na 15 min</span>`:''}</div></div>
+ return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px">${tag?`<span class="chip">${esc(tag.name)}${tag.zone==='buiten'?' · +5':''}</span>`:''}${a.squadOk?`<span class="chip">Squad: tijd telt voor drinken</span>`:''}</div></div>
  <div style="position:relative"><div class="moon"></div><p class="timer" id="tm">00:00</p><h2 style="text-align:center;margin-top:12px">${NATIVE?'Je telefoon is vastgezet':'Telefoon weg, gesprek aan'}</h2><p style="text-align:center;opacity:.8;margin-top:8px">Leg je telefoon weg. Klaar met pauze? Druk op Pauze klaar${tag?' of tik opnieuw op de sticker':''}.</p>${a.peeks?`<p style="text-align:center;color:var(--sun);font-weight:800;margin-top:8px">Je hebt ${a.peeks}× gespiekt</p>`:''}</div>
  <div class="stack" style="position:relative"><button class="btn sun full" data-act="end">Pauze klaar</button></div></div>`;
 };
@@ -429,7 +429,7 @@ V.result=()=>{
  const conf=r.total?Array.from({length:22},(_,i)=>`<i class="conf" style="left:${(i*37)%100}%;background:${colors[i%4]};animation-delay:${(i%7)*.12}s"></i>`).join(''):'';
  const msg=r.how==='nood'?'Je hebt je telefoon losgemaakt, dus deze pauze telt niet. Volgende keer de hele pauze vast?':r.ok?(r.mins>=20?'Wat een pauze! Echt even weg geweest.':'Nice! Elke minuut telt.'):('Iets te kort voor punten. Minimaal '+MINMIN+' minuten offline.');
  return `<div class="burst">${conf}<p class="muted" style="font-weight:800">${r.ok?r.mins+' minuten offline':'Pauze voorbij'}</p><p class="big">+${fmt(r.total)}</p><h2>${msg}</h2></div>
- <div class="pad stack"><div class="lines"><div><span>Offline punten</span><b>+${fmt(r.base||0)}</b></div>${r.drink?'<div><span>Squad: gratis drinken</span><b>Voucher in de winkel</b></div>':''}<div><span>Buitenbonus</span><b>+${r.out||0}</b></div>${r.capped?'<div><span>Weeklimiet bereikt ('+WEEKCAP+' pt)</span><b></b></div>':''}<div><span>Nieuw saldo</span><b>${fmt(balance())} pt</b></div></div>
+ <div class="pad stack"><div class="lines"><div><span>Offline punten</span><b>+${fmt(r.base||0)}</b></div>${r.drink?'<div><span>Squad: gratis drinken!</span><b>Voucher in de winkel</b></div>':''}${r.sq?'<div><span>Squadtijd gespaard</span><b>'+(S.squadMins||0)+' / '+SQUAD_DRINK_MIN+' min</b></div>':''}<div><span>Buitenbonus</span><b>+${r.out||0}</b></div>${r.capped?'<div><span>Weeklimiet bereikt ('+WEEKCAP+' pt)</span><b></b></div>':''}<div><span>Nieuw saldo</span><b>${fmt(balance())} pt</b></div></div>
  <button class="btn sun full" data-act="tab" data-arg="shop">Naar de winkel</button><button class="btn ghost full" data-act="tab" data-arg="home">Terug</button></div>`;
 };
 V.shop=()=>{
