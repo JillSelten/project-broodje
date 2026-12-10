@@ -187,7 +187,7 @@ async function passLogin(m,p){
    catch(e2){throw /already|registered|exists/i.test(e2.message)?new Error('Wachtwoord klopt niet'):e2}
    if(!j||!j.access_token)throw new Error('Account gemaakt, maar de server wil eerst een bevestigingsmail');
   }
-  setAuth(j.access_token,j.refresh_token,j.expires_in);syncProfile();checkAdmin();school=null;toast('Ingelogd als '+S.auth.email);render();return true;
+  setAuth(j.access_token,j.refresh_token,j.expires_in);syncProfile();checkAdmin();syncSquad();school=null;toast('Ingelogd als '+S.auth.email);render();return true;
  }catch(e){toast(/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':/at least 6|weak/i.test(e.message)?'Kies een wachtwoord van minstens 6 tekens':e.message);return false}
 }
 const PWFIELD = id => `<input id="${id}" type="password" minlength="6" autocomplete="current-password" placeholder="Wachtwoord (minstens 6 tekens)">`;
@@ -231,7 +231,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '3.7';
+const VERSION = '3.8';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -306,10 +306,20 @@ function startPause(tagId){
 }
 // alleen vastgezette tijd telt: eerdere stukken (pinMs) plus het huidige stuk
 const pinnedMs = a => (a.pinMs||0)+(a.pinnedAt?Date.now()-a.pinnedAt:0);
+// ingelogd: squadtijd staat op de server; elke 210 min daar levert hier een drinkvoucher op
+async function syncSquad(){
+ if(!S.auth)return;
+ try{
+  const di=REWARDS.findIndex(r=>r.id==='drinken');let n=0;
+  while(n<5&&await sb('/rest/v1/rpc/claim_drink')===true){n++;S.vouchers.push({id:'v'+Date.now()+n,code:newVoucherCode(di),reward:'drinken',name:REWARDS[di].name,pts:0,created:Date.now(),status:'open'})}
+  S.squadMins=await sb('/rest/v1/rpc/squad_mins');save();if(n)toast('Squad: gratis drinken! Kijk in de winkel.');render();
+ }catch(e){}
+}
 function finishPause(offMs,how){
  const a=S.active;if(!a)return;
  if(NATIVE){offMs=pinnedMs(a);NATIVE.unpin()} // op Android telt alleen vastgezette tijd
- if(a.sid&&S.auth){sb('/rest/v1/rpc/end_pause',{p_id:a.sid,p_squad:!!a.squadOk}).catch(()=>{});school=null}
+ const online=!!(a.sid&&S.auth);
+ if(online){sb('/rest/v1/rpc/end_pause',{p_id:a.sid,p_squad:!!a.squadOk&&how!=='nood'}).then(syncSquad).catch(()=>{});school=null}
  const mins=Math.floor(Math.min(Math.max(offMs,0),CAP*60000)/60000);
  const ok=mins>=MINMIN;
  const bonus=ok&&how!=='nood';
@@ -319,7 +329,7 @@ function finishPause(offMs,how){
  S.sessions.push({start:a.start,end:Date.now(),mins:ok?mins:0,zone:a.zone,tag:a.tag,squad:a.squadOk?1:0,pts:got,how});
  // squadminuten sparen: elke SQUAD_DRINK_MIN minuten samen (3,5 uur) levert een voucher voor gratis drinken op
  const di=REWARDS.findIndex(r=>r.id==='drinken');let drink=0;
- if(bonus&&a.squadOk){S.squadMins=(S.squadMins||0)+mins;while(S.squadMins>=SQUAD_DRINK_MIN){S.squadMins-=SQUAD_DRINK_MIN;drink++;S.vouchers.push({id:'v'+Date.now()+drink,code:newVoucherCode(di),reward:'drinken',name:REWARDS[di].name,pts:0,created:Date.now(),status:'open'})}}
+ if(bonus&&a.squadOk&&!online){S.squadMins=(S.squadMins||0)+mins;while(S.squadMins>=SQUAD_DRINK_MIN){S.squadMins-=SQUAD_DRINK_MIN;drink++;S.vouchers.push({id:'v'+Date.now()+drink,code:newVoucherCode(di),reward:'drinken',name:REWARDS[di].name,pts:0,created:Date.now(),status:'open'})}}
  result={mins,base,squad,out,total:got,capped:got<total,drink,sq:bonus&&a.squadOk,how,ok,squadN:a.squadN};
  S.active=null;save();view='result';render();
 }
@@ -610,7 +620,7 @@ document.addEventListener('click',e=>{
 });
 
 /* boot */
-if(S.auth)checkAdmin();
+if(S.auth){checkAdmin();syncSquad()}
 if(!Array.isArray(S.used))S.used=[];
 if(S.active) view='active';
 /* zelfcheck van de offline codes */

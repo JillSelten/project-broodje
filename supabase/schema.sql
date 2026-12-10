@@ -101,3 +101,22 @@ $$;
 revoke execute on function public.my_role() from public, anon;
 grant execute on function public.my_role() to authenticated;
 -- Kantine-account toevoegen:  insert into public.admins values ('kantine@school.nl','kantine');
+
+-- Squadtijd op de server: som van squadpauzes (door de server gemeten) min 210 per al gegeven drinkvoucher.
+alter table public.profiles add column if not exists drinks int not null default 0;
+create or replace function public.squad_mins() returns int
+language sql stable security definer set search_path = public as $$
+  select (coalesce((select sum(mins) from pauses where user_id = auth.uid() and squad), 0)
+        - 210 * coalesce((select drinks from profiles where id = auth.uid()), 0))::int;
+$$;
+create or replace function public.claim_drink() returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if squad_mins() < 210 then return false; end if;
+  update profiles set drinks = drinks + 1 where id = auth.uid();
+  return found;
+end $$;
+revoke execute on function public.squad_mins() from public, anon;
+revoke execute on function public.claim_drink() from public, anon;
+grant execute on function public.squad_mins() to authenticated;
+grant execute on function public.claim_drink() to authenticated;
