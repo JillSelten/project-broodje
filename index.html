@@ -158,12 +158,12 @@ const TAGS = [
  {id:'pingpong',name:'Pingpongtafel',zone:'buiten',challenge:'c2'},
  {id:'veld',name:'Voetbalveldje',zone:'buiten'}];
 const REWARDS = [
- {id:'kaas',name:'Broodje kaas',pts:150,icon:'sandwich',note:'Volkoren, met komkommer'},
- {id:'gezond',name:'Broodje gezond',pts:180,icon:'sandwich',note:'Kaas, ham, sla, tomaat, ei'},
- {id:'wrap',name:'Volkoren wrap',pts:170,icon:'sandwich',note:'Hummus en groente'},
- {id:'soep',name:'Kop soep',pts:130,icon:'bowl',note:'Soep van de dag'},
- {id:'smoothie',name:'Smoothie',pts:120,icon:'cup',note:'Aardbei-banaan'},
- {id:'fruit',name:'Stuk fruit',pts:60,icon:'apple',note:'Appel, peer of mandarijn'}];
+ {id:'kaas',name:'Broodje kaas',pts:250,icon:'sandwich',note:'Volkoren, met komkommer'},
+ {id:'gezond',name:'Broodje gezond',pts:300,icon:'sandwich',note:'Kaas, ham, sla, tomaat, ei'},
+ {id:'wrap',name:'Volkoren wrap',pts:275,icon:'sandwich',note:'Hummus en groente'},
+ {id:'soep',name:'Kop soep',pts:200,icon:'bowl',note:'Soep van de dag'},
+ {id:'smoothie',name:'Smoothie',pts:175,icon:'cup',note:'Aardbei-banaan'},
+ {id:'fruit',name:'Stuk fruit',pts:100,icon:'apple',note:'Appel, peer of mandarijn'}];
 const CHALLENGES = [
  {id:'c1',t:'Praat met iemand die je nog niet kent'},
  {id:'c2',t:'Speel een potje tafeltennis',hint:'Tik op de pingpongtag om af te ronden'},
@@ -174,7 +174,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '1.3';
+const VERSION = '1.4';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
