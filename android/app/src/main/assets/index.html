@@ -167,6 +167,8 @@ async function sb(path,body,extra){
  if(!r.ok)throw new Error((j&&(j.msg||j.message||j.error_description))||('Fout '+r.status));
  return j;
 }
+// admin staat op de server (tabel admins); alleen voor testen buiten de pauzetijden
+const checkAdmin = () => S.auth&&sb('/rest/v1/rpc/my_admin').then(r=>{if(S.admin!==!!r){S.admin=!!r;save();render()}}).catch(()=>{});
 const syncProfile = () => S.auth&&S.profile&&sb('/rest/v1/profiles?on_conflict=id',{id:S.auth.id,name:S.profile.nick},{Prefer:'resolution=merge-duplicates'}).catch(()=>{});
 async function loadSchool(period){
  school={period,rows:null};render();
@@ -185,7 +187,7 @@ async function passLogin(m,p){
    catch(e2){throw /already|registered|exists/i.test(e2.message)?new Error('Wachtwoord klopt niet'):e2}
    if(!j||!j.access_token)throw new Error('Account gemaakt, maar de server wil eerst een bevestigingsmail');
   }
-  setAuth(j.access_token,j.refresh_token,j.expires_in);syncProfile();school=null;toast('Ingelogd als '+S.auth.email);render();return true;
+  setAuth(j.access_token,j.refresh_token,j.expires_in);syncProfile();checkAdmin();school=null;toast('Ingelogd als '+S.auth.email);render();return true;
  }catch(e){toast(/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':/at least 6|weak/i.test(e.message)?'Kies een wachtwoord van minstens 6 tekens':e.message);return false}
 }
 const PWFIELD = id => `<input id="${id}" type="password" minlength="6" autocomplete="current-password" placeholder="Wachtwoord (minstens 6 tekens)">`;
@@ -230,7 +232,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '2.9';
+const VERSION = '3.0';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -291,7 +293,7 @@ function completeChallenge(id){
 
 function startPause(tagId){
  if(S.active){if(tagId&&TAGS.some(t=>t.id===tagId)){closeSheet();finishPause(Date.now()-S.active.start,'tag')}else{view='active';render()}return}
- if(!inPause()){toast('Het is nu geen pauze. Volgende pauze: '+nextPause());return}
+ if(!inPause()&&!S.admin){toast('Het is nu geen pauze. Volgende pauze: '+nextPause());return}
  const tag = TAGS.find(t=>t.id===tagId)||null;
  if(tagId && !tag){toast('Onbekend Pauzepunt');return}
  const sq=sqActive();
@@ -482,7 +484,7 @@ V.me=()=>{
  const tot=S.sessions.reduce((a,s)=>a+s.mins,0), red=S.vouchers.filter(v=>v.status==='redeemed').length;
  const B=[['Eerste pauze',S.sessions.some(s=>s.mins)],['Buitenmens',S.sessions.filter(s=>s.zone==='buiten'&&s.mins).length>=5],['Squad goals',S.sessions.filter(s=>s.squad&&s.mins).length>=3],['Broodjesfan',red>=1]];
  return `<div class="pad stack"><div class="row"><span class="num" style="width:64px;height:64px;border-radius:50%;background:var(--sun);color:#3a2600;display:grid;place-items:center;font-size:30px">${esc(S.profile.nick[0]||'?')}</span><div><h1>${esc(S.profile.nick)}</h1><p class="muted">Versie ${VERSION}</p></div></div>
- ${S.auth?`<div class="card row"><span class="grow small">Ingelogd als <b>${esc(S.auth.email)}</b></span><button class="btn sm ghost" data-act="logout">Uitloggen</button></div>`:`<button class="btn sun full" data-act="login">Inloggen met e-mail</button>`}
+ ${S.auth?`<div class="card row"><span class="grow small">Ingelogd als <b>${esc(S.auth.email)}</b>${S.admin?"<br><b>Admin:</b> je kunt ook buiten de pauzetijden testen":""}</span><button class="btn sm ghost" data-act="logout">Uitloggen</button></div>`:`<button class="btn sun full" data-act="login">Inloggen met e-mail</button>`}
  <button class="btn ghost full" data-act="upd">Zoek naar update</button>
  <div class="card row"><div class="grow"><p class="muted small">Offline totaal</p><p class="num" style="font-size:26px">${tot} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:26px">${S.sessions.filter(s=>s.mins).length}</p></div><div class="grow"><p class="muted small">Broodjes</p><p class="num" style="font-size:26px">${red}</p></div></div>
  <div class="badges">${B.map(([n,on])=>`<div class="badge ${on?'on':''}"><span>${icon(on?'check':'nfc','')}</span>${n}</div>`).join('')}</div>
@@ -568,7 +570,7 @@ const ACT={
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
  // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
  login:()=>loginSheet(),
- logout:()=>{S.auth=null;school=null;save();toast('Uitgelogd');render()},
+ logout:()=>{S.auth=null;S.admin=false;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>findUpdate(),
  upd2:()=>{closeSheet();toast('Updaten…');if(NATIVE&&NATIVE.update)NATIVE.update();else location.replace(location.pathname+'?v='+Date.now())}
@@ -580,6 +582,7 @@ document.addEventListener('click',e=>{
 });
 
 /* boot */
+if(S.auth)checkAdmin();
 if(!Array.isArray(S.used))S.used=[];
 if(S.active) view='active';
 /* zelfcheck van de offline codes */
