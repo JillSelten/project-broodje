@@ -231,7 +231,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '3.5';
+const VERSION = '3.6';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -500,7 +500,7 @@ V.me=()=>{
 };
 V.kantine=()=>{
  const today=S.redeemLog.filter(r=>dayKey(new Date(r.t))===dayKey());
- return `<div class="pad stack"><button class="btn ghost sm" data-act="tab" data-arg="me">Terug</button><h1>Kantine</h1><p class="muted">Typ de code en het controlegetal van de voucher.</p>
+ return `<div class="pad stack"><button class="btn ghost sm" data-act="tab" data-arg="me">Terug</button><h1>Kantine</h1><p class="muted">Scan de QR-code van de voucher, of typ de code en het controlegetal.</p>${'BarcodeDetector' in window?`<button class="btn full" data-act="scan">${scanning?'Stop scannen':'Scan QR-code'}</button><video id="scanv" playsinline muted style="width:100%;border-radius:16px;${scanning?'':'display:none'}"></video>`:'<p class="tiny muted">QR scannen werkt in Chrome op Android via de webversie. Hier: code overtypen.</p>'}
  <form id="kform" class="stack"><div class="row"><input id="k-code" placeholder="Code, bv. 3K7P2QX" maxlength="7" autocomplete="off" style="text-transform:uppercase"><input id="k-sig" placeholder="00" maxlength="2" inputmode="numeric" style="width:84px"></div><button class="btn sun full">Controleer en geef uit</button></form>
  ${kResult?`<div class="card ${kResult.ok?'ok':'bad'}"><h2>${esc(kResult.title)}</h2><p>${esc(kResult.text)}</p></div>`:''}
  <h3>Vandaag uitgegeven: ${today.length}</h3>${today.length?`<div class="lines">${today.slice().reverse().map(r=>`<div><span>${esc(r.name)}</span><b>${hm(r.t)}</b></div>`).join('')}</div>`:'<p class="muted small">Nog niets uitgegeven.</p>'}
@@ -529,6 +529,20 @@ function tick(){
 }
 setInterval(tick,1000);
 
+// QR scannen in kantine-modus: camera + BarcodeDetector (Chrome Android, alleen via https)
+let scanning=false,scanStream=null;
+const stopScan=()=>{scanning=false;if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null};
+async function startScan(){
+ try{scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){toast('Geen toegang tot de camera');return}
+ scanning=true;render();const v=$('scanv');v.srcObject=scanStream;v.play().catch(()=>{});
+ const det=new BarcodeDetector({formats:['qr_code']});
+ while(scanning&&view==='kantine'){
+  const c=await det.detect(v).catch(()=>[]),m=c[0]&&/^BROODJE\|([^|]+)\|\d+\|(\d+)$/.exec(c[0].rawValue);
+  if(m){stopScan();redeem(m[1],m[2]);return}
+  await new Promise(r=>setTimeout(r,250));
+ }
+ stopScan();
+}
 function redeem(code,sg){
  code=code.trim().toUpperCase();sg=sg.trim();
  const r=parseVoucher(code), used=S.used.find(u=>u.code===code);
@@ -569,6 +583,7 @@ const ACT={
  ch:a=>{completeChallenge(a);render()},
  // navigator.clipboard ontbreekt soms in de Android-app; dan via een verborgen tekstvak kopiëren
   admpts:()=>{if(!S.admin)return;let n=Math.round(parseFloat($('adm-pts').value)*100)/100;if(n<0)n=Math.max(n,-balance());if(!n){toast('Vul een aantal in');return}addPts(n,'Admin: testpunten');save();toast((n>0?'+':'')+fmt(n)+' punten');render()},
+ scan:()=>{scanning?(stopScan(),render()):startScan()},
  copy:a=>{const old=()=>{const t=document.createElement('textarea');t.value=a;document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Link gekopieerd':'Kopiëren lukte niet, typ de link over')};navigator.clipboard?navigator.clipboard.writeText(a).then(()=>toast('Link gekopieerd'),old):old()},
  wipe:()=>sheet(`<div class="stack"><h2>Alles wissen?</h2><p class="muted">Je punten, vouchers en geschiedenis worden van deze telefoon verwijderd. Dit kun je niet ongedaan maken.</p><button class="btn coral full" data-act="wipe2">Ja, wis alles</button><button class="btn ghost full" data-act="close">Annuleer</button></div>`),
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
