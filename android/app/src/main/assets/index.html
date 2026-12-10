@@ -231,7 +231,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '3.2';
+const VERSION = '3.3';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -566,7 +566,8 @@ const ACT={
  rk:a=>{rankTab=a;render()},
  starter:()=>{starter=(starter+1+Math.floor(Math.random()*(STARTERS.length-1)))%STARTERS.length;render()},
  ch:a=>{completeChallenge(a);render()},
- copy:a=>{navigator.clipboard.writeText(a).then(()=>toast('Link gekopieerd'),()=>toast('Kopiëren lukte niet, selecteer de link'))},
+ // navigator.clipboard ontbreekt soms in de Android-app; dan via een verborgen tekstvak kopiëren
+ copy:a=>{const old=()=>{const t=document.createElement('textarea');t.value=a;document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Link gekopieerd':'Kopiëren lukte niet, typ de link over')};navigator.clipboard?navigator.clipboard.writeText(a).then(()=>toast('Link gekopieerd'),old):old()},
  wipe:()=>sheet(`<div class="stack"><h2>Alles wissen?</h2><p class="muted">Je punten, vouchers en geschiedenis worden van deze telefoon verwijderd. Dit kun je niet ongedaan maken.</p><button class="btn coral full" data-act="wipe2">Ja, wis alles</button><button class="btn ghost full" data-act="close">Annuleer</button></div>`),
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
  // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
