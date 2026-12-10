@@ -230,7 +230,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '2.5';
+const VERSION = '2.6';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -297,7 +297,6 @@ function startPause(tagId){
  const sq=sqActive();
  S.active={start:Date.now(),tag:tag?tag.id:null,zone:tag?tag.zone:null,squadOk:!!sq&&(sq.role==='lid'||sq.members.length>0),squadN:sq?(sq.role==='host'?sq.members.length+1:0):0,hiddenAt:null};
  S.sq=null;
- if(NATIVE)NATIVE.pin();
  // shortcut: start je pauze zonder internet, dan telt hij niet mee in het schoolklassement; upgrade: wachtrij die later verstuurt
  if(S.auth)sb('/rest/v1/rpc/start_pause').then(id=>{if(S.active){S.active.sid=id;save()}}).catch(()=>{});
  if(tag&&tag.challenge)completeChallenge(tag.challenge);
@@ -417,7 +416,7 @@ function bindSquadForms(){
 V.active=()=>{
  const a=S.active, tag=TAGS.find(t=>t.id===a.tag);
  // Android vraagt altijd zelf "App vastzetten?"; een gewone app kan die vraag niet overslaan. Dus: geen punten zonder vastzetten.
- if(NATIVE&&!a.pinnedAt) return `<div class="dark"><div class="stack" style="position:relative;margin:auto 0"><div class="moon"></div><h2 style="text-align:center">Zet je telefoon vast</h2><p style="text-align:center;opacity:.85">Tik in de melding van Android op <b>Vastzetten</b>. Je pauze telt pas als je telefoon vastzit.</p><button class="btn sun full" data-act="pinagain">Vastzetten</button><button class="btn ghost full" data-act="cancelp">Annuleren</button></div></div>`;
+ if(NATIVE&&!a.pinnedAt) return `<div class="dark"><div class="stack" style="position:relative;margin:auto 0"><div class="moon"></div><h2 style="text-align:center">Zet je telefoon vast</h2><div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> zo meteen vraagt Android of je de app wilt vastzetten. Tik dan op <b>Vastzetten</b>. Kies je iets anders, dan werkt je pauze niet en krijg je geen punten.</p></div><button class="btn sun full" data-act="pinagain">Ik snap het, vastzetten</button><button class="btn ghost full" data-act="cancelp">Annuleren</button></div></div>`;
  const stars=Array.from({length:26},(_,i)=>{const r=fnv('s'+i);return `<i class="star" style="left:${r%100}%;top:${(r>>8)%60}%"></i>`}).join('');
  return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px">${tag?`<span class="chip">${esc(tag.name)}${tag.zone==='buiten'?' · +5':''}</span>`:''}${a.squadOk?`<span class="chip">Squad: tijd telt voor drinken</span>`:''}</div></div>
  <div style="position:relative"><div class="moon"></div><p class="timer" id="tm">00:00</p><h2 style="text-align:center;margin-top:12px">${NATIVE?'Je telefoon is vastgezet':'Telefoon weg, gesprek aan'}</h2><p style="text-align:center;opacity:.8;margin-top:8px">Leg je telefoon weg. Klaar met pauze? Druk op Pauze klaar${tag?' of tik opnieuw op de sticker':''}.</p>${a.peeks?`<p style="text-align:center;color:var(--sun);font-weight:800;margin-top:8px">Je hebt ${a.peeks}× gespiekt</p>`:''}</div>
