@@ -24,7 +24,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="pauzepraat" android:host="login" />
             </intent-filter>
-            <!-- Dezelfde stickers als de web-app: tik opent deze app -->
+            <!-- Stickers met pauzepraat://tik#tik-<plek>: openen altijd deze app, nooit de browser -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="pauzepraat" android:host="tik" />
+            </intent-filter>
+            <!-- Oude stickers met de claude.ai-link -->
+
             <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
