@@ -231,7 +231,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '2.0';
+const VERSION = '2.2';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -290,7 +290,7 @@ function completeChallenge(id){
 
 function startPause(tagId){
  if(S.active){if(tagId&&TAGS.some(t=>t.id===tagId)){closeSheet();finishPause(Date.now()-S.active.start,'tag')}else{view='active';render()}return}
- if(S.settings.pauseOnly && !inPause()){toast('Het is nu geen pauze. Tot straks!');return}
+ if(!inPause()){toast('Het is nu geen pauze. Volgende pauze: '+nextPause());return}
  const tag = TAGS.find(t=>t.id===tagId)||null;
  if(tagId && !tag){toast('Onbekend Pauzepunt');return}
  const sq=sqActive();
@@ -377,7 +377,7 @@ V.home=()=>{
  return `<div class="hero">${scene()}
  <div class="hello"><div><p class="small" style="font-weight:800">Hoi ${esc(S.profile.nick)}</p><h1>Klaar voor pauze?</h1></div><span class="pts num">${fmt(b)} pt</span></div>
  <button class="sunbtn" data-act="start" data-arg="">Start<br>pauze<small>telefoon weg</small></button></div>
- <div class="under"><button class="chip" data-act="squad">${squadLabel()}</button><button class="chip" data-act="tap">${icon('nfc','')} Sticker of plek</button>${S.settings.pauseOnly?`<span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span>`:''}</div>
+ <div class="under"><button class="chip" data-act="squad">${squadLabel()}</button><button class="chip" data-act="tap">${icon('nfc','')} Sticker</button><span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span></div>
  <div class="pad stack">
  <div class="card stack"><div class="row"><svg style="width:56px;height:42px"><use href="#i-sandwich"/></svg><div class="grow"><h3>${b>=next.pts?'Je hebt genoeg voor een broodje!':'Nog '+fmt(next.pts-b)+' punten tot een broodje'}</h3><p class="muted small">${esc(next.name)} kost ${next.pts} punten</p></div></div><div class="prog"><i style="width:${pct}%"></i></div></div>
  <div class="card row"><div class="grow"><p class="muted small">Deze week offline</p><p class="num" style="font-size:30px">${wm} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:30px">${S.sessions.filter(s=>s.end>=weekStart()&&s.mins).length}</p></div></div>
@@ -388,12 +388,11 @@ V.home=()=>{
 function nextPause(){const d=new Date(),n=d.getHours()*60+d.getMinutes();const p=PAUSES.find(([a])=>toMin(a)>n);return p?p[0]:'morgen '+PAUSES[0][0]}
 function tapSheet(end){
  const nfc='NDEFReader' in window;
- sheet(`<div class="stack"><h2>${end?'Tik op de sticker om af te sluiten':'Waar ben je?'}</h2>
- <p class="muted small">${NATIVE&&NATIVE.hasNfc()?'<b>Houd je telefoon nu tegen de sticker.</b> Of kies hieronder.':nfc?'Scan de sticker, of kies hieronder.':'Tik met je telefoon op een Pauzepunt-sticker: de app opent dan vanzelf. Heb je geen sticker bij de hand, kies dan je plek.'}</p>
+ sheet(`<div class="stack"><h2>${end?'Tik op de sticker om af te sluiten':'Tik op een Pauzepunt'}</h2>
+ <p class="muted small">${NATIVE&&NATIVE.hasNfc()?'<b>Houd je telefoon nu tegen de sticker.</b> De app ziet zelf waar je bent.':nfc?'Scan de sticker: de app ziet zelf waar je bent.':'Tik met je telefoon op een Pauzepunt-sticker: de app opent vanzelf en ziet waar je bent.'}</p>
  ${nfc?`<button class="btn sun full" data-act="nfc">${icon('nfc','')} Scan NFC-sticker</button>`:''}
- ${TAGS.map(t=>`<button class="opt" data-act="start" data-arg="${t.id}"><span class="grow"><b>${esc(t.name)}</b></span><span class="tag ${t.zone}">${t.zone}${t.zone==='buiten'?' +5':''}</span></button>`).join('')}
- ${end?'<button class="btn ghost full" data-act="close">Toch nog even op slot</button>':'<button class="btn ghost full" data-act="start" data-arg="">Start zonder Pauzepunt</button>'}
- <p class="tiny muted">Geen sticker? Kies je plek; buiten levert +5 op.</p></div>`);
+ ${end?'<button class="btn ghost full" data-act="close">Toch nog even op slot</button>':'<button class="btn ghost full" data-act="close">Sluiten</button>'}
+ <p class="tiny muted">Een sticker buiten levert +5 op.</p></div>`);
 }
 function squadLabel(){const q=sqActive();return !q?'Squad starten':q.role==='host'?'Squad: jij + '+q.members.length:'Squad: je doet mee'}
 function squadSheet(){
@@ -484,7 +483,7 @@ V.me=()=>{
  <div class="badges">${B.map(([n,on])=>`<div class="badge ${on?'on':''}"><span>${icon(on?'check':'nfc','')}</span>${n}</div>`).join('')}</div>
  <h3>Geschiedenis</h3>${S.ledger.length?`<div class="lines">${S.ledger.slice(-8).reverse().map(l=>`<div><span class="small">${esc(l.why)}<br><span class="muted tiny">${new Date(l.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})} ${hm(l.t)}</span></span><b>${l.pts>0?'+':''}${fmt(l.pts)}</b></div>`).join('')}</div>`:'<p class="muted">Nog niets. Start je eerste pauze!</p>'}
  <h3>Instellingen</h3>
- <label class="card switch"><span><b>Alleen tijdens pauzetijden</b><br><span class="muted tiny">${PAUSES.map(p=>p.join('–')).join(' en ')}</span></span><input type="checkbox" id="set-pause" ${S.settings.pauseOnly?'checked':''}></label>
+ <p class="small muted">Een pauze starten kan alleen tijdens de pauzetijden: ${PAUSES.map(p=>p.join("–")).join(" en ")}.</p>
  <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Zonder inloggen staat alles alleen op deze telefoon. Log je in, dan gaan je naam, e-mail en de start- en eindtijd van je pauzes naar de server (in de EU) voor het schoolklassement. Uitloggen kan altijd.</p></details>
  <button class="btn ghost full" data-act="view" data-arg="kantine">Kantine-modus</button>
  <button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button>
@@ -512,7 +511,6 @@ function render(){
  for(const b of $('tabs').children) b.setAttribute('aria-current',b.dataset.arg===cur);
  main.scrollTop=0;qrSlot=-1;tick();
  const kf=$('kform');if(kf)kf.addEventListener('submit',e=>{e.preventDefault();redeem($('k-code').value,$('k-sig').value)});
- const sp=$('set-pause');if(sp)sp.addEventListener('change',()=>{S.settings.pauseOnly=sp.checked;save()});
 }
 function tick(){
  // Losgemaakt via de Android-gebaren (terug + overzicht vasthouden) telt als noodstop
