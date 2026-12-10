@@ -1,0 +1,80 @@
+-- PauzePraat online: plak dit in Supabase > SQL Editor en klik Run.
+-- Login gaat via Supabase Auth (e-mailcode). Pauzetijden meet de server zelf, zodat niemand minuten kan verzinnen.
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  name text not null check (char_length(name) between 2 and 18),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.pauses (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  started_at timestamptz not null default now(),
+  ended_at timestamptz,
+  mins int,
+  squad boolean not null default false
+);
+
+alter table public.profiles enable row level security;
+alter table public.pauses enable row level security;
+
+-- Namen zijn zichtbaar voor ingelogde leerlingen (voor het klassement); ieder past alleen zijn eigen naam aan.
+drop policy if exists "namen lezen" on public.profiles;
+create policy "namen lezen" on public.profiles for select to authenticated using (true);
+drop policy if exists "eigen naam" on public.profiles;
+create policy "eigen naam" on public.profiles for insert to authenticated with check (id = auth.uid());
+drop policy if exists "eigen naam wijzigen" on public.profiles;
+create policy "eigen naam wijzigen" on public.profiles for update to authenticated using (id = auth.uid());
+
+-- Eigen pauzes lezen mag; schrijven alleen via de functies hieronder.
+drop policy if exists "eigen pauzes" on public.pauses;
+create policy "eigen pauzes" on public.pauses for select to authenticated using (user_id = auth.uid());
+
+create or replace function public.start_pause() returns bigint
+language plpgsql security definer set search_path = public as $$
+declare new_id bigint;
+begin
+  -- een vergeten open pauze sluiten
+  update pauses set ended_at = now(), mins = least(30, floor(extract(epoch from now() - started_at) / 60))::int
+   where user_id = auth.uid() and ended_at is null;
+  insert into pauses (user_id) values (auth.uid()) returning id into new_id;
+  return new_id;
+end $$;
+
+create or replace function public.end_pause(p_id bigint, p_squad boolean) returns int
+language plpgsql security definer set search_path = public as $$
+declare m int;
+begin
+  update pauses
+     set ended_at = now(),
+         mins = least(30, floor(extract(epoch from now() - started_at) / 60))::int,
+         squad = coalesce(p_squad, false)
+   where id = p_id and user_id = auth.uid() and ended_at is null
+  returning mins into m;
+  return coalesce(m, 0);
+end $$;
+
+-- Klassement: offline minuten op schooldagen, deze week of in totaal.
+create or replace function public.leaderboard(p_period text) returns table(name text, mins bigint, is_me boolean)
+language sql stable security definer set search_path = public as $$
+  select pr.name, sum(pa.mins)::bigint, pr.id = auth.uid()
+    from pauses pa join profiles pr on pr.id = pa.user_id
+   where pa.mins >= 2
+     and extract(isodow from pa.started_at at time zone 'Europe/Amsterdam') <= 5
+     and (p_period = 'totaal' or pa.started_at >= date_trunc('week', now() at time zone 'Europe/Amsterdam') at time zone 'Europe/Amsterdam')
+   group by pr.id, pr.name
+   order by 2 desc
+   limit 50
+$$;
+
+-- Tabelrechten (nodig omdat nieuwe tabellen niet automatisch via de API open staan); RLS hierboven beperkt wat mag.
+grant select, insert, update on public.profiles to authenticated;
+grant select on public.pauses to authenticated;
+
+revoke all on function public.start_pause() from public, anon;
+revoke all on function public.end_pause(bigint, boolean) from public, anon;
+revoke all on function public.leaderboard(text) from public, anon;
+grant execute on function public.start_pause() to authenticated;
+grant execute on function public.end_pause(bigint, boolean) to authenticated;
+grant execute on function public.leaderboard(text) to authenticated;

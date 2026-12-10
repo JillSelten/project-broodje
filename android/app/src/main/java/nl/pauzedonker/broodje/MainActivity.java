@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
     private static final Pattern TIK = Pattern.compile("#tik-([a-z0-9-]+)");
     private WebView web;
     private NfcAdapter nfc;
-    private String pendingTag;
+    private String pendingJs;
     private boolean pageReady;
 
     @Override
@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
                 pageReady = true;
-                if (pendingTag != null) { send(pendingTag); pendingTag = null; }
+                if (pendingJs != null) { web.evaluateJavascript(pendingJs, null); pendingJs = null; }
             }
             // Zelfde adres houden (anders raakt localStorage de punten kwijt), maar de nieuwste gedownloade versie tonen
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
-        pendingTag = tagFrom(getIntent());
+        handle(getIntent());
         web.loadUrl(APP);
         downloadUpdate();
     }
@@ -96,12 +96,23 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Sticker getikt terwijl de app dicht was of op de achtergrond stond. */
+    /** Sticker getikt of inloglink geopend terwijl de app dicht was of op de achtergrond stond. */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        String id = tagFrom(intent);
-        if (id != null) send(id);
+        handle(intent);
+    }
+
+    private void handle(Intent i) {
+        String data = i == null ? null : i.getDataString();
+        if (data == null) return;
+        if (data.startsWith("pauzepraat://login")) js("window.broodjeLogin&&broodjeLogin(" + org.json.JSONObject.quote(data) + ")");
+        else { String id = match(data); if (id != null) send(id); }
+    }
+
+    private void js(String code) {
+        if (!pageReady) { pendingJs = code; return; }
+        web.evaluateJavascript(code, null);
     }
 
     @Override
@@ -131,14 +142,9 @@ public class MainActivity extends Activity {
         return m.find() ? m.group(1) : null;
     }
 
-    private String tagFrom(Intent i) {
-        return i == null || i.getDataString() == null ? null : match(i.getDataString());
-    }
-
     private void send(String id) {
-        if (!pageReady) { pendingTag = id; return; }
         // id komt alleen door de regex [a-z0-9-], dus veilig om in JS te zetten
-        web.evaluateJavascript("window.broodjeTag&&broodjeTag('" + id + "')", null);
+        js("window.broodjeTag&&broodjeTag('" + id + "')");
     }
 
     /** Functies die de web-app aanroept als window.Android. */

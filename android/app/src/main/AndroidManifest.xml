@@ -17,6 +17,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Inloglink uit de e-mail van Supabase opent deze app -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pauzepraat" android:host="login" />
+            </intent-filter>
             <!-- Dezelfde stickers als de web-app: tik opent deze app -->
             <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
