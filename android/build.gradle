@@ -1,1 +1,3 @@
 plugins { id 'com.android.application' version '8.5.2' apply false }
+// Bouwbestanden buiten de (OneDrive-)projectmap, anders blokkeert synchronisatie de build
+allprojects { layout.buildDirectory.set(new File(System.getProperty('java.io.tmpdir'), "broodje-build/${project.name}")) }

@@ -1,27 +1,30 @@
 # Project Broodje – "Pauze = Donker"
 
-Schoolapp die leerlingen beloont voor een telefoonvrije pauze. Tik met je telefoon op een NFC-sticker (Pauzepunt): de pauze start en de telefoon wordt vastgezet. Tik opnieuw om af te sluiten en punten te krijgen. Punten wissel je in de kantine in voor een gezond broodje via een eenmalige QR-voucher.
+Schoolapp die leerlingen beloont voor een telefoonvrije pauze. Druk op de zon (of tik op een NFC-sticker): de pauze start en op Android wordt de telefoon vastgezet op de app. Druk op **Pauze klaar** en je krijgt punten. Punten wissel je in de kantine in voor een gezond broodje.
 
-## Inhoud
-- `index.html` – de complete app (web-app, werkt in elke browser)
-- `android/` – Android-app die `index.html` toont en NFC + scherm vastzetten toevoegt
-- De APK staat onder **Releases**
+- **Web-app:** https://jillselten.github.io/project-broodje/
+- **Android-app:** download de APK onder **Releases**
+
+## Wat werkt (offline, zonder server)
+- Alleen een naam, geen account.
+- 1 punt per offline minuut (min. 2, max. 30 per pauze); +5 buiten (via sticker); +50% met een squad.
+- **Squad:** de starter toont een 6-cijferige code (15 min geldig); vrienden typen die over en tonen een bevestigcode die de starter intypt.
+- **Klassement:** je eigen echte pauzes per dag en je records.
+- **Kantine:** één vast toestel in kantine-modus controleert vouchercodes en het controlegetal (wisselt elke 30 s) en onthoudt welke codes al zijn uitgegeven.
+- **Automatische updates:** de Android-app haalt bij elke start de nieuwste `index.html` van GitHub Pages op en gebruikt die bij de volgende start. Punten blijven bewaard.
+
+## Bijwerken
+Pas `index.html` aan en push naar `main`. GitHub Pages publiceert hem; alle Android-apps nemen hem automatisch over. Alleen wijzigingen in `android/` vragen een nieuwe APK.
 
 ## Android-app bouwen
 Nodig: JDK 17, Android SDK (platform 34) en Gradle 8.7.
-
 ```
 copy index.html android\app\src\main\assets\index.html
 cd android
 gradle assembleDebug
 ```
-De APK komt in `android/app/build/outputs/apk/debug/`.
 
-## Installeren op Android
-1. Download de APK uit Releases en open hem; sta installeren uit deze bron toe.
-2. Zet in Instellingen **App vastzetten** aan (en "Pincode vragen voor losmaken").
-
-## Beperkingen (prototype)
-- Punten en vouchers staan alleen op de eigen telefoon (geen server).
-- Klassement en squadgenoten zijn voorbeelddata.
-- iPhone: alleen de web-app; apps blokkeren vraagt de Screen Time API van Apple.
+## Beperkingen
+- Geen klassement met anderen: daarvoor is een online database nodig (volgende versie).
+- De controle-codes gebruiken een geheim dat in de app zit; wie de code uitpluist kan vouchers namaken. De online versie hoort dit op een server te controleren.
+- iPhone: alleen de web-app; vastzetten werkt alleen in de Android-app (zet "App vastzetten" aan in Instellingen).

@@ -173,21 +173,19 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const CLASSMATES = [['Kiwi',142],['Pingpongkoning',128],['Stille Wolf',117],['Tosti',96],['Zonnebloem',88],['Komeet',71],['Appelflap',54],['Kaasschaaf',33],['Nachtuil',18]];
-const YEAR = [['4H1',61],['4H2',74],['4H3',49],['4H4',57],['4V1',66],['4V2',52]];
-const KLASSEN = YEAR.map(y=>y[0]);
+const VERSION = '1.1';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad2 = n => String(n).padStart(2,'0');
 const dayKey = (d=new Date()) => d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const hm = t => {const d=new Date(t);return pad2(d.getHours())+':'+pad2(d.getMinutes())};
-const fresh = () => ({profile:null,ledger:[],sessions:[],vouchers:[],chDone:{},active:null,squad:[],settings:{pauseOnly:false},redeemLog:[]});
+const fresh = () => ({profile:null,ledger:[],sessions:[],vouchers:[],chDone:{},active:null,sq:null,used:[],settings:{pauseOnly:false},redeemLog:[]});
 let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||typeof S!=='object') S=fresh();
 S={...fresh(),...S};
 const save = () => {try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-let view = S.profile ? 'home' : 'onboard', obStep = 0, rankTab = 'klas', starter = Math.floor(Math.random()*STARTERS.length), result = null, openVoucher = null, pendingTag = null, kResult = null;
+let view = S.profile ? 'home' : 'onboard', obStep = 0, rankTab = 'week', starter = Math.floor(Math.random()*STARTERS.length), result = null, openVoucher = null, pendingTag = null, kResult = null;
 
 const balance = () => S.ledger.reduce((a,l)=>a+l.pts,0);
 const addPts = (pts,why) => S.ledger.push({t:Date.now(),pts,why});
@@ -198,16 +196,29 @@ const inPause = () => {const d=new Date(),n=d.getHours()*60+d.getMinutes();retur
 const fnv = s => {let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return h};
 const slotNow = () => Math.floor(Date.now()/30000);
 const sig = (code,slot) => pad2(fnv(code+':'+slot+':'+SECRET)%100);
-const newCode = () => {const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(6);crypto.getRandomValues(r);return [...r].map(x=>A[x%A.length]).join('')};
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const rnd = n => {const r=new Uint32Array(n);crypto.getRandomValues(r);return [...r]};
+/* Voucher = beloning-cijfer + 4 tekens + 2 controletekens, zodat een kantinetoestel hem zonder internet kan controleren.
+   shortcut: het geheim zit in de app zelf, dus wie de code uitpluist kan vouchers maken; online versie controleert op een server. */
+const vCheck = body => {const h=fnv(body+':'+SECRET);return ALPHA[h%32]+ALPHA[(h>>>5)%32]};
+const newVoucherCode = ri => {const body=ri+rnd(4).map(x=>ALPHA[x%32]).join('');return body+vCheck(body)};
+const parseVoucher = code => /^[0-9][A-Z2-9]{6}$/.test(code)&&vCheck(code.slice(0,5))===code.slice(5)&&REWARDS[+code[0]]?REWARDS[+code[0]]:null;
+/* Squad: de starter toont een code (3 cijfers + 3 controle, 15 min geldig); vrienden typen die over en
+   krijgen een bevestigcode (2 + 2 cijfers) die de starter intypt. Zo bewijst iedereen dat jullie samen zijn, zonder internet. */
+const sqSlot = () => Math.floor(Date.now()/300000);
+const sqCheck = (r,slot) => String(fnv(r+':'+slot+':'+SECRET)%1000).padStart(3,'0');
+const newSquadCode = () => {const r=rnd(3).map(x=>x%10).join('');return r+sqCheck(r,sqSlot())};
+const validSquad = c => /^\d{6}$/.test(c)&&[0,1,2].some(i=>sqCheck(c.slice(0,3),sqSlot()-i)===c.slice(3));
+const confCheck = (code,m) => pad2(fnv(code+':'+m+':'+SECRET)%100);
+const sqActive = () => S.sq&&Date.now()-S.sq.at<15*60000?S.sq:null;
 const todaysChallenges = () => {const k=fnv(dayKey());return [0,1,2].map(i=>CHALLENGES[(k+i*3)%CHALLENGES.length]).filter((c,i,a)=>a.indexOf(c)===i)};
 const chDoneToday = id => (S.chDone[dayKey()]||[]).includes(id);
 const icon = (n,cls='') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
-function sheet(html){$('sheet').innerHTML=html;$('scrim').classList.add('on')}
+function sheet(html){$('sheet').innerHTML=html;$('scrim').classList.add('on');bindSquadForms()}
 function closeSheet(){$('scrim').classList.remove('on')}
 
-function expireVouchers(){const now=Date.now();for(const v of S.vouchers){if(v.status==='open'&&now>v.expires){v.status='expired';addPts(v.pts,'Voucher verlopen, punten terug')}}}
 
 function completeChallenge(id){
  if(chDoneToday(id)) return false;
@@ -220,7 +231,9 @@ function startPause(tagId){
  if(S.settings.pauseOnly && !inPause()){toast('Het is nu geen pauze. Tot straks!');return}
  const tag = TAGS.find(t=>t.id===tagId)||null;
  if(tagId && !tag){toast('Onbekend Pauzepunt');return}
- S.active={start:Date.now(),tag:tag?tag.id:null,zone:tag?tag.zone:null,squad:[...S.squad],hiddenAt:null};
+ const sq=sqActive();
+ S.active={start:Date.now(),tag:tag?tag.id:null,zone:tag?tag.zone:null,squadOk:!!sq&&(sq.role==='lid'||sq.members.length>0),squadN:sq?(sq.role==='host'?sq.members.length+1:0):0,hiddenAt:null};
+ S.sq=null;
  if(NATIVE)NATIVE.pin();
  if(tag&&tag.challenge&&completeChallenge(tag.challenge)) toast('Challenge gehaald: +10');
  save();closeSheet();view='active';render();
@@ -231,14 +244,13 @@ function finishPause(offMs,how){
  const mins=Math.floor(Math.min(Math.max(offMs,0),CAP*60000)/60000);
  const ok=mins>=MINMIN;
  const bonus=ok&&how!=='nood';
- const base=ok?mins:0, squad=bonus&&a.squad.length?Math.round(base*.5):0, out=bonus&&a.zone==='buiten'?5:0, total=base+squad+out;
- S.sessions.push({start:a.start,end:Date.now(),mins:ok?mins:0,zone:a.zone,tag:a.tag,squad:a.squad.length,pts:total,how});
- if(total) addPts(total,'Focus Pauze ('+mins+' min)');
- result={mins,base,squad,out,total,how,ok,squadN:a.squad.length};
+ const base=ok?mins:0, squad=bonus&&a.squadOk?Math.round(base*.5):0, out=bonus&&a.zone==='buiten'?5:0, total=base+squad+out;
+ S.sessions.push({start:a.start,end:Date.now(),mins:ok?mins:0,zone:a.zone,tag:a.tag,squad:a.squadOk?1:0,pts:total,how});
+ if(total) addPts(total,'Pauze ('+mins+' min)');
+ result={mins,base,squad,out,total,how,ok,squadN:a.squadN};
  S.active=null;save();view='result';render();
 }
-/* Op slot: de pauze eindigt alleen door opnieuw op een Pauzepunt te tikken (of met de noodknop).
-   Kijkt iemand tussendoor in de app, dan tellen we dat als "gespiekt" (alleen ter info). */
+/* Kijkt iemand tijdens de pauze in de app, dan tellen we dat als "gespiekt" (alleen ter info). */
 document.addEventListener('visibilitychange',()=>{
  const a=S.active;if(!a)return;
  if(document.hidden){a.hiddenAt=Date.now()}
@@ -267,17 +279,16 @@ V.onboard=()=>{
  const st=`<div class="steps">${[0,1,2].map(i=>`<i class="${i<=obStep?'on':''}"></i>`).join('')}</div>`;
  if(obStep===0) return `<div class="hero" style="height:230px">${scene()}<div class="hello"><h1>Pauze = Donker</h1></div></div>
  <div class="pad stack">${st}<h2>Leg je telefoon weg, verdien een broodje</h2>
- <div class="how"><b class="n">1</b><p><b>Tik op een Pauzepunt.</b> Een sticker op de tafel of op het plein start je pauze.</p></div>
- <div class="how"><b class="n">2</b><p><b>Telefoon op slot.</b> Leg hem op de sticker. Tik er weer op als de pauze klaar is: elke minuut is een punt, buiten en met je squad krijg je extra.</p></div>
+ <div class="how"><b class="n">1</b><p><b>Start je pauze.</b> Druk op de zon, of tik op een Pauzepunt-sticker als je school die heeft.</p></div>
+ <div class="how"><b class="n">2</b><p><b>Telefoon weg.</b> Elke minuut is een punt. Met je squad krijg je 50% extra, buiten bij een sticker +5.</p></div>
  <div class="how"><b class="n">3</b><p><b>Wissel in bij de kantine.</b> Je punten worden een QR-code voor een gezond broodje.</p></div>
  <button class="btn sun full" data-act="ob" data-arg="1">Doe mee</button></div>`;
- if(obStep===1) return `<div class="pad stack">${st}<h1>Wie ben jij?</h1><p class="muted">Op het klassement zie je alleen bijnamen. Je echte naam staat nergens.</p>
- <label class="stack"><b>Bijnaam</b><input id="ob-nick" maxlength="18" value="${esc(S._nick||'Zonnestraal')}" autocomplete="off"></label>
- <label class="stack"><b>Klas</b><select id="ob-klas">${KLASSEN.map(k=>`<option ${k==='4H2'?'selected':''}>${k}</option>`).join('')}</select></label>
+ if(obStep===1) return `<div class="pad stack">${st}<h1>Hoe heet je?</h1><p class="muted">Je naam blijft op deze telefoon.</p>
+ <label class="stack"><b>Naam</b><input id="ob-nick" maxlength="18" value="${esc(S._nick||'')}" placeholder="Je naam" autocomplete="off"></label>
  <button class="btn sun full" data-act="ob" data-arg="2">Volgende</button></div>`;
  return `<div class="pad stack">${st}<h1>Wat de app wél en níét weet</h1>
  <div class="card ok stack"><h3>Wel</h3><p>Wanneer je pauze start en stopt, bij welk Pauzepunt, en of je in een squad zat.</p></div>
- <div class="card stack"><h3>Niet</h3><p>Je berichten, apps, foto's, contacten of je locatie. De app gebruikt geen GPS: buiten-punten komen van de NFC-sticker.</p></div>
+ <div class="card stack"><h3>Niet</h3><p>Je berichten, apps, foto's, contacten of je locatie. De app gebruikt geen GPS en stuurt niets naar internet: alles blijft op deze telefoon.</p></div>
  <label class="row"><input type="checkbox" id="ob-ok" style="width:24px;height:24px"><span>Ik snap hoe de app werkt en doe mee</span></label>
  <label class="row"><input type="checkbox" id="ob-ouder" style="width:24px;height:24px"><span>Ik ben 16+, of mijn ouder of verzorger gaf toestemming</span></label>
  <button class="btn sun full" data-act="ob" data-arg="3">Start met 50 welkomstpunten</button></div>`;
@@ -297,8 +308,8 @@ V.home=()=>{
  const tc=todaysChallenges()[0], wm=weekMins();
  return `<div class="hero">${scene()}
  <div class="hello"><div><p class="small" style="font-weight:800">Hoi ${esc(S.profile.nick)}</p><h1>Klaar voor pauze?</h1></div><span class="pts num">${b} pt</span></div>
- <button class="sunbtn" data-act="tap">${icon('nfc')}Tik op een<br>Pauzepunt<small>of druk hier</small></button></div>
- <div class="under"><button class="chip" data-act="squad">Squad: ${S.squad.length?esc(S.squad.join(', ')):'alleen jij'}</button>${S.settings.pauseOnly?`<span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span>`:''}</div>
+ <button class="sunbtn" data-act="start" data-arg="">Start<br>pauze<small>telefoon weg</small></button></div>
+ <div class="under"><button class="chip" data-act="squad">${squadLabel()}</button><button class="chip" data-act="tap">${icon('nfc','')} Sticker of plek</button>${S.settings.pauseOnly?`<span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span>`:''}</div>
  <div class="pad stack">
  <div class="card stack"><div class="row"><svg style="width:56px;height:42px"><use href="#i-sandwich"/></svg><div class="grow"><h3>${b>=next.pts?'Je hebt genoeg voor een broodje!':'Nog '+(next.pts-b)+' punten tot een broodje'}</h3><p class="muted small">${esc(next.name)} kost ${next.pts} punten</p></div></div><div class="prog"><i style="width:${pct}%"></i></div></div>
  <div class="card row"><div class="grow"><p class="muted small">Deze week offline</p><p class="num" style="font-size:30px">${wm} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:30px">${S.sessions.filter(s=>s.end>=weekStart()&&s.mins).length}</p></div></div>
@@ -314,53 +325,70 @@ function tapSheet(end){
  ${nfc?`<button class="btn sun full" data-act="nfc">${icon('nfc','')} Scan NFC-sticker</button>`:''}
  ${TAGS.map(t=>`<button class="opt" data-act="start" data-arg="${t.id}"><span class="grow"><b>${esc(t.name)}</b></span><span class="tag ${t.zone}">${t.zone}${t.zone==='buiten'?' +5':''}</span></button>`).join('')}
  ${end?'<button class="btn ghost full" data-act="close">Toch nog even op slot</button>':'<button class="btn ghost full" data-act="start" data-arg="">Start zonder Pauzepunt</button>'}
- <p class="tiny muted">Prototype: de lijst doet hetzelfde als een tik op de echte sticker.</p></div>`);
+ <p class="tiny muted">Geen sticker? Kies je plek; buiten levert +5 op.</p></div>`);
 }
+function squadLabel(){const q=sqActive();return !q?'Squad starten':q.role==='host'?'Squad: jij + '+q.members.length:'Squad: je doet mee'}
 function squadSheet(){
- sheet(`<div class="stack"><h2>Squad Mode</h2><p class="muted small">Start samen een pauze en krijg 50% bonus. Squadcode: <b class="num" style="font-size:20px">${pad2(fnv(S.profile.nick)%100)}${pad2(new Date().getDate())}</b></p>
- ${CLASSMATES.slice(0,6).map(([n])=>`<button class="opt" data-act="sq" data-arg="${esc(n)}" aria-pressed="${S.squad.includes(n)}"><span class="grow"><b>${esc(n)}</b></span>${S.squad.includes(n)?'<span class="done">in squad</span>':'<span class="muted small">toevoegen</span>'}</button>`).join('')}
- <button class="btn sun full" data-act="close">Klaar</button><p class="tiny muted">Prototype: dit zijn voorbeeldklasgenoten. In de echte app tikken jullie op dezelfde tafelsticker.</p></div>`);
+ const q=sqActive(), big=s=>`<p class="code" style="text-align:center">${s}</p>`;
+ if(!q) return sheet(`<div class="stack"><h2>Squad Mode</h2><p class="muted">Samen pauze houden? Dan krijgt iedereen 50% extra punten. Eén persoon start de squad, de rest doet mee met de code.</p>
+ <button class="btn sun full" data-act="sqhost">Ik start een squad</button>
+ <form id="sqjoin" class="stack"><label class="stack"><b>Of doe mee met een code</b><input id="sq-code" inputmode="numeric" maxlength="6" placeholder="6 cijfers" autocomplete="off"></label><button class="btn ghost full">Doe mee</button></form></div>`);
+ if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<p class="small">Start daarna allemaal je pauze. De squad blijft 15 minuten klaarstaan.</p><button class="btn sun full" data-act="close">Klaar</button><button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
+ sheet(`<div class="stack"><h2>Jouw squad</h2><p class="muted">Laat je vrienden deze code intypen:</p>${big(q.code)}
+ <form id="sqconf" class="stack"><label class="stack"><b>Typ hun bevestigcode</b><input id="sq-conf" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"></label><button class="btn ghost full">Toevoegen</button></form>
+ <p><b>${q.members.length}</b> ${q.members.length===1?'vriend doet':'vrienden doen'} mee${q.members.length?'':'. Je krijgt de bonus zodra er minstens één meedoet'}.</p>
+ <button class="btn sun full" data-act="close">Klaar</button><button class="btn ghost full" data-act="sqleave">Squad stoppen</button></div>`);
+}
+function bindSquadForms(){
+ const j=$('sqjoin');if(j)j.addEventListener('submit',e=>{e.preventDefault();const c=$('sq-code').value.trim();if(!validSquad(c)){toast('Deze code klopt niet of is verlopen');return}const m=pad2(rnd(1)[0]%100);S.sq={code:c,role:'lid',at:Date.now(),mine:m+confCheck(c,m)};save();squadSheet();render()});
+ const f=$('sqconf');if(f)f.addEventListener('submit',e=>{e.preventDefault();const v=$('sq-conf').value.trim(),q=S.sq;if(!/^\d{4}$/.test(v)||confCheck(q.code,v.slice(0,2))!==v.slice(2)){toast('Bevestigcode klopt niet');return}if(q.members.includes(v)){toast('Die doet al mee');return}q.members.push(v);save();squadSheet();render()});
 }
 V.active=()=>{
  const a=S.active, tag=TAGS.find(t=>t.id===a.tag);
  const stars=Array.from({length:26},(_,i)=>{const r=fnv('s'+i);return `<i class="star" style="left:${r%100}%;top:${(r>>8)%60}%"></i>`}).join('');
- return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px"><span class="chip">${tag?esc(tag.name):'Geen Pauzepunt'}${tag&&tag.zone==='buiten'?' · +5':''}</span>${a.squad.length?`<span class="chip">Squad ${a.squad.length+1}</span>`:''}</div></div>
- <div style="position:relative"><div class="moon"></div><p class="timer" id="tm">00:00</p><h2 style="text-align:center;margin-top:12px">${NATIVE?'Je telefoon is vastgezet':'Je telefoon ligt op slot'}</h2><p style="text-align:center;opacity:.8;margin-top:8px">Laat hem op de sticker liggen. Klaar met pauze? Tik opnieuw op een Pauzepunt om af te sluiten en je punten te krijgen.</p>${a.peeks?`<p style="text-align:center;color:var(--sun);font-weight:800;margin-top:8px">Je hebt ${a.peeks}× gespiekt</p>`:''}</div>
- <div class="stack" style="position:relative"><button class="btn sun full" data-act="endtap">${icon('nfc','')} Afsluiten: tik op de sticker</button><button class="btn ghost full" data-act="demo">Demo: 15 minuten later afsluiten</button><button class="btn ghost full" data-act="stop">Noodgeval: telefoon nodig</button></div></div>`;
+ return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px">${tag?`<span class="chip">${esc(tag.name)}${tag.zone==='buiten'?' · +5':''}</span>`:''}${a.squadOk?`<span class="chip">Squad +50%</span>`:''}</div></div>
+ <div style="position:relative"><div class="moon"></div><p class="timer" id="tm">00:00</p><h2 style="text-align:center;margin-top:12px">${NATIVE?'Je telefoon is vastgezet':'Telefoon weg, gesprek aan'}</h2><p style="text-align:center;opacity:.8;margin-top:8px">Leg je telefoon weg. Klaar met pauze? Druk op Pauze klaar${tag?' of tik opnieuw op de sticker':''}.</p>${a.peeks?`<p style="text-align:center;color:var(--sun);font-weight:800;margin-top:8px">Je hebt ${a.peeks}× gespiekt</p>`:''}</div>
+ <div class="stack" style="position:relative"><button class="btn sun full" data-act="end">Pauze klaar</button></div></div>`;
 };
 V.result=()=>{
  const r=result||{total:0,ok:false,mins:0};
  const colors=['#FFC93C','#FF6B6B','#5BC0EB','#3DBE7A'];
  const conf=r.total?Array.from({length:22},(_,i)=>`<i class="conf" style="left:${(i*37)%100}%;background:${colors[i%4]};animation-delay:${(i%7)*.12}s"></i>`).join(''):'';
- const msg=r.ok?(r.how==='nood'?'Je minuten tellen mee. Volgende keer de hele pauze op slot?':r.mins>=20?'Wat een pauze! Echt even weg geweest.':'Nice! Elke minuut telt.'):('Iets te kort voor punten. Minimaal '+MINMIN+' minuten offline.');
+ const msg=r.ok?(r.how==='nood'?'Je minuten tellen mee, de bonus niet. Volgende keer de hele pauze vast?':r.mins>=20?'Wat een pauze! Echt even weg geweest.':'Nice! Elke minuut telt.'):('Iets te kort voor punten. Minimaal '+MINMIN+' minuten offline.');
  return `<div class="burst">${conf}<p class="muted" style="font-weight:800">${r.ok?r.mins+' minuten offline':'Pauze voorbij'}</p><p class="big">+${r.total}</p><h2>${msg}</h2></div>
- <div class="pad stack"><div class="lines"><div><span>Offline minuten</span><b>+${r.base||0}</b></div><div><span>Squadbonus${r.squadN?' ('+(r.squadN+1)+' personen)':''}</span><b>+${r.squad||0}</b></div><div><span>Buitenbonus</span><b>+${r.out||0}</b></div><div><span>Nieuw saldo</span><b>${balance()} pt</b></div></div>
+ <div class="pad stack"><div class="lines"><div><span>Offline minuten</span><b>+${r.base||0}</b></div><div><span>Squadbonus${r.squadN?' ('+r.squadN+' personen)':''}</span><b>+${r.squad||0}</b></div><div><span>Buitenbonus</span><b>+${r.out||0}</b></div><div><span>Nieuw saldo</span><b>${balance()} pt</b></div></div>
  <button class="btn sun full" data-act="tab" data-arg="shop">Naar de winkel</button><button class="btn ghost full" data-act="tab" data-arg="home">Terug</button></div>`;
 };
 V.shop=()=>{
- expireVouchers();const b=balance(), open=S.vouchers.filter(v=>v.status==='open');
+ const b=balance(), open=S.vouchers.filter(v=>v.status==='open');
  return `<div class="pad stack"><div class="row"><h1 class="grow">Winkel</h1><span class="pts num" style="border:1px solid var(--line)">${b} pt</span></div>
- ${open.length?`<h3>Mijn vouchers</h3>${open.map(v=>`<button class="card row" style="width:100%;text-align:left" data-act="voucher" data-arg="${v.id}"><svg style="width:48px;height:36px"><use href="#i-${REWARDS.find(r=>r.id===v.reward)?.icon||'sandwich'}"/></svg><span class="grow"><b>${esc(v.name)}</b><br><span class="muted small">Geldig tot ${new Date(v.expires).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})}</span></span><span class="btn sm sun">Toon QR</span></button>`).join('')}`:''}
+ ${open.length?`<h3>Mijn vouchers</h3>${open.map(v=>`<button class="card row" style="width:100%;text-align:left" data-act="voucher" data-arg="${v.id}"><svg style="width:48px;height:36px"><use href="#i-${REWARDS.find(r=>r.id===v.reward)?.icon||'sandwich'}"/></svg><span class="grow"><b>${esc(v.name)}</b><br><span class="muted small">Gekocht ${new Date(v.created).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})}</span></span><span class="btn sm sun">Toon code</span></button>`).join('')}`:''}
  <h3>Inwisselen</h3>
  ${REWARDS.map(r=>`<div class="card reward"><svg><use href="#i-${r.icon}"/></svg><div><b>${esc(r.name)}</b><p class="muted small">${esc(r.note)}</p><p class="price">${r.pts} pt</p></div>${b>=r.pts?`<button class="btn sm sun" data-act="buy" data-arg="${r.id}">Kies</button>`:`<span class="muted tiny" style="text-align:right">nog ${r.pts-b}</span>`}</div>`).join('')}
- <p class="tiny muted">Je punten worden gereserveerd zodra je een voucher maakt. Gebruik je hem niet binnen 2 dagen, dan krijg je ze terug.</p></div>`;
+ <p class="tiny muted">Je punten gaan eraf zodra je een voucher maakt. De voucher blijft geldig tot de kantine hem heeft gecontroleerd.</p></div>`;
 };
 V.voucher=()=>{
  const v=S.vouchers.find(x=>x.id===openVoucher);if(!v)return V.shop();
- if(v.status!=='open') return `<div class="pad stack"><div class="ticket ${v.status==='redeemed'?'ok':'bad'}"><h1>${v.status==='redeemed'?'Eet smakelijk!':'Verlopen'}</h1><p class="muted">${esc(v.name)} ${v.status==='redeemed'?'is uitgegeven om '+hm(v.redeemedAt):'is verlopen; je punten zijn terug.'}</p></div><button class="btn ghost full" data-act="tab" data-arg="shop">Terug naar winkel</button></div>`;
+ if(v.status!=='open') return `<div class="pad stack"><div class="ticket ok"><h1>Eet smakelijk!</h1><p class="muted">${esc(v.name)} is opgehaald om ${hm(v.redeemedAt)}.</p></div><button class="btn ghost full" data-act="tab" data-arg="shop">Terug naar winkel</button></div>`;
  return `<div class="pad stack"><button class="btn ghost sm" data-act="tab" data-arg="shop">Terug</button><div class="ticket"><p class="muted" style="font-weight:800">Laat zien bij de kantine</p><h1>${esc(v.name)}</h1><div class="qr" id="qr"></div><p class="code" id="vc">${v.code} · ${sig(v.code,slotNow())}</p><p class="muted small" id="vt">Code ververst over 30 s</p></div>
- <p class="tiny muted">De QR-code verandert elke 30 seconden. Een screenshot werkt dus niet, en de kantine kan elke voucher maar één keer scannen.</p></div>`;
+ <button class="btn ghost full" data-act="gotit" data-arg="${v.id}">Ik heb het gekregen</button>
+ <p class="tiny muted">Het controlegetal achter de code verandert elke 30 seconden, dus een screenshot werkt niet. De kantine accepteert elke code maar één keer.</p></div>`;
 };
 let qrSlot=-1;
 function drawQR(){const el=$('qr'),v=S.vouchers.find(x=>x.id===openVoucher);if(!el||!v||v.status!=='open')return;const s=slotNow();$('vt').textContent='Code ververst over '+(30-Math.floor(Date.now()/1000)%30)+' s';if(s===qrSlot&&el.childElementCount)return;qrSlot=s;$('vc').textContent=v.code+' · '+sig(v.code,s);el.innerHTML='';if(window.QRCode)new QRCode(el,{text:'BROODJE|'+v.code+'|'+s+'|'+sig(v.code,s),width:200,height:200,colorDark:'#13212b',colorLight:'#ffffff'});else el.innerHTML='<p class="tiny" style="color:#13212b">QR niet geladen, gebruik de code</p>'}
 V.rank=()=>{
- const me=[S.profile.nick+' (jij)',weekMins(),true];
- const rows=rankTab==='klas'?[...CLASSMATES.map(([n,m])=>[n,m,false]),me].sort((a,b)=>b[1]-a[1]):YEAR.map(([k,m])=>[k,m,k===S.profile.klas]).sort((a,b)=>b[1]-a[1]);
+ const done=S.sessions.filter(s=>s.mins), ws=weekStart();
+ let rows;
+ if(rankTab==='week'){
+  rows=['Ma','Di','Wo','Do','Vr','Za','Zo'].map((d,i)=>{const a=ws+i*864e5,b=a+864e5;return [d,done.filter(s=>s.end>=a&&s.end<b).reduce((t,s)=>t+s.mins,0),dayKey(new Date(a))===dayKey()]});
+ } else {
+  rows=done.slice().sort((a,b)=>b.mins-a.mins||a.end-b.end).slice(0,10).map(s=>[new Date(s.end).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})+' '+hm(s.start)+(s.squad?' · squad':''),s.mins,false]);
+ }
  const max=Math.max(...rows.map(r=>r[1]),1);
- return `<div class="pad stack"><h1>Klassement</h1><p class="muted">Offline minuten deze week${rankTab==='jaar'?', gemiddeld per leerling':''}</p>
- <div class="seg"><button data-act="rk" data-arg="klas" aria-pressed="${rankTab==='klas'}">Klas ${esc(S.profile.klas)}</button><button data-act="rk" data-arg="jaar" aria-pressed="${rankTab==='jaar'}">Jaarlaag 4</button></div>
- <div>${rows.map((r,i)=>`<div class="rk ${r[2]?'me':''}"><span class="num" style="font-size:20px">${i+1}</span><div><span>${esc(r[0])}</span><div class="bar"><i style="width:${Math.max(2,r[1]/max*100)}%"></i></div></div><span class="n">${r[1]} min</span></div>`).join('')}</div>
- <p class="tiny muted">Alleen bijnamen. De andere namen en cijfers zijn voorbeelddata in dit prototype.</p></div>`;
+ return `<div class="pad stack"><h1>Klassement</h1><p class="muted">${rankTab==='week'?'Jouw offline minuten per dag, deze week: '+weekMins()+' min':'Jouw langste pauzes ooit'}</p>
+ <div class="seg"><button data-act="rk" data-arg="week" aria-pressed="${rankTab==='week'}">Deze week</button><button data-act="rk" data-arg="rec" aria-pressed="${rankTab==='rec'}">Records</button></div>
+ ${rows.length?`<div>${rows.map((r,i)=>`<div class="rk ${r[2]?'me':''}"><span class="num" style="font-size:20px">${rankTab==='week'?'':i+1}</span><div><span>${esc(r[0])}</span><div class="bar"><i style="width:${r[1]?Math.max(2,r[1]/max*100):0}%"></i></div></div><span class="n">${r[1]} min</span></div>`).join('')}</div>`:'<p class="muted">Nog geen pauzes. Je eerste pauze komt hier te staan.</p>'}
+ <p class="tiny muted">Alleen echte pauzes van deze telefoon. Een klassement met anderen komt in de online versie.</p></div>`;
 };
 V.feed=()=>`<div class="pad stack"><h1>Praat</h1><div class="q stack"><p style="font-weight:800">Gespreksstarter</p><h2>${esc(STARTERS[starter])}</h2><button class="btn sm" data-act="starter">Andere vraag</button></div>
  <h3>Challenges van vandaag</h3>
@@ -369,13 +397,13 @@ V.feed=()=>`<div class="pad stack"><h1>Praat</h1><div class="q stack"><p style="
 V.me=()=>{
  const tot=S.sessions.reduce((a,s)=>a+s.mins,0), red=S.vouchers.filter(v=>v.status==='redeemed').length;
  const B=[['Eerste pauze',S.sessions.some(s=>s.mins)],['Buitenmens',S.sessions.filter(s=>s.zone==='buiten'&&s.mins).length>=5],['Squad goals',S.sessions.filter(s=>s.squad&&s.mins).length>=3],['Broodjesfan',red>=1]];
- return `<div class="pad stack"><div class="row"><span class="num" style="width:64px;height:64px;border-radius:50%;background:var(--sun);color:#3a2600;display:grid;place-items:center;font-size:30px">${esc(S.profile.nick[0]||'?')}</span><div><h1>${esc(S.profile.nick)}</h1><p class="muted">Klas ${esc(S.profile.klas)}</p></div></div>
+ return `<div class="pad stack"><div class="row"><span class="num" style="width:64px;height:64px;border-radius:50%;background:var(--sun);color:#3a2600;display:grid;place-items:center;font-size:30px">${esc(S.profile.nick[0]||'?')}</span><div><h1>${esc(S.profile.nick)}</h1><p class="muted">Versie ${VERSION}</p></div></div>
  <div class="card row"><div class="grow"><p class="muted small">Offline totaal</p><p class="num" style="font-size:26px">${tot} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:26px">${S.sessions.filter(s=>s.mins).length}</p></div><div class="grow"><p class="muted small">Broodjes</p><p class="num" style="font-size:26px">${red}</p></div></div>
  <div class="badges">${B.map(([n,on])=>`<div class="badge ${on?'on':''}"><span>${icon(on?'check':'nfc','')}</span>${n}</div>`).join('')}</div>
  <h3>Geschiedenis</h3>${S.ledger.length?`<div class="lines">${S.ledger.slice(-8).reverse().map(l=>`<div><span class="small">${esc(l.why)}<br><span class="muted tiny">${new Date(l.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})} ${hm(l.t)}</span></span><b>${l.pts>0?'+':''}${l.pts}</b></div>`).join('')}</div>`:'<p class="muted">Nog niets. Start je eerste pauze!</p>'}
  <h3>Instellingen</h3>
  <label class="card switch"><span><b>Alleen tijdens pauzetijden</b><br><span class="muted tiny">${PAUSES.map(p=>p.join('–')).join(' en ')}</span></span><input type="checkbox" id="set-pause" ${S.settings.pauseOnly?'checked':''}></label>
- <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Docenten zien alleen totalen per klas. In dit prototype staat alles alleen op deze telefoon.</p></details>
+ <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Alles staat alleen op deze telefoon; er gaat niets naar internet.</p></details>
  <button class="btn ghost full" data-act="view" data-arg="kantine">Kantine-modus</button>
  <button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button>
  <button class="btn coral full" data-act="wipe">Account en gegevens wissen</button></div>`;
@@ -383,10 +411,10 @@ V.me=()=>{
 V.kantine=()=>{
  const today=S.redeemLog.filter(r=>dayKey(new Date(r.t))===dayKey());
  return `<div class="pad stack"><button class="btn ghost sm" data-act="tab" data-arg="me">Terug</button><h1>Kantine</h1><p class="muted">Typ de code en het controlegetal van de voucher.</p>
- <form id="kform" class="stack"><div class="row"><input id="k-code" placeholder="Code, bv. K7P2QX" maxlength="6" autocomplete="off" style="text-transform:uppercase"><input id="k-sig" placeholder="00" maxlength="2" inputmode="numeric" style="width:84px"></div><button class="btn sun full">Controleer en geef uit</button></form>
+ <form id="kform" class="stack"><div class="row"><input id="k-code" placeholder="Code, bv. 3K7P2QX" maxlength="7" autocomplete="off" style="text-transform:uppercase"><input id="k-sig" placeholder="00" maxlength="2" inputmode="numeric" style="width:84px"></div><button class="btn sun full">Controleer en geef uit</button></form>
  ${kResult?`<div class="card ${kResult.ok?'ok':'bad'}"><h2>${esc(kResult.title)}</h2><p>${esc(kResult.text)}</p></div>`:''}
  <h3>Vandaag uitgegeven: ${today.length}</h3>${today.length?`<div class="lines">${today.slice().reverse().map(r=>`<div><span>${esc(r.name)}</span><b>${hm(r.t)}</b></div>`).join('')}</div>`:'<p class="muted small">Nog niets uitgegeven.</p>'}
- <p class="tiny muted">In de echte versie scant de kantine de QR-code met een tablet en controleert een server elke code. In dit prototype werkt dat alleen met vouchers op deze telefoon.</p></div>`;
+ <p class="tiny muted">Gebruik één vast toestel voor de kantine: dat onthoudt welke codes al zijn uitgegeven. Er is geen internet nodig.</p></div>`;
 };
 V.tags=()=>`<div class="pad stack"><button class="btn ghost sm" data-act="tab" data-arg="me">Terug</button><h1>NFC-stickers maken</h1>
  <ol class="small" style="padding-left:20px;margin:0"><li>Koop NFC-stickers (NTAG213, ongeveer 30 cent per stuk).</li><li>Installeer de gratis app <b>NFC Tools</b>.</li><li>Kies Schrijven, Record toevoegen, URL, en plak de link van een Pauzepunt.</li><li>Houd je telefoon bij de sticker. Klaar: wie erop tikt, start de pauze.</li></ol>
@@ -414,12 +442,15 @@ setInterval(tick,1000);
 
 function redeem(code,sg){
  code=code.trim().toUpperCase();sg=sg.trim();
- const v=S.vouchers.find(x=>x.code===code);
- if(!v) kResult={ok:false,title:'Onbekende code',text:'Deze voucher bestaat niet.'};
- else if(v.status==='redeemed') kResult={ok:false,title:'Al gebruikt',text:'Deze voucher is al uitgegeven om '+hm(v.redeemedAt)+'.'};
- else if(v.status==='expired'||Date.now()>v.expires) kResult={ok:false,title:'Verlopen',text:'Deze voucher is niet meer geldig.'};
- else if(sg!==sig(code,slotNow())&&sg!==sig(code,slotNow()-1)) kResult={ok:false,title:'Controlegetal klopt niet',text:'Vraag de leerling om de app opnieuw te openen. De code ververst elke 30 seconden.'};
- else {v.status='redeemed';v.redeemedAt=Date.now();S.redeemLog.push({t:Date.now(),name:v.name});kResult={ok:true,title:'Geldig: '+v.name,text:'Uitgegeven. Deze code kan niet nog een keer gebruikt worden.'};save()}
+ const r=parseVoucher(code), used=S.used.find(u=>u.code===code);
+ if(!r) kResult={ok:false,title:'Ongeldige code',text:'Deze code is geen echte voucher. Controleer of hij goed is overgetypt.'};
+ else if(used) kResult={ok:false,title:'Al gebruikt',text:'Deze voucher is al uitgegeven op '+new Date(used.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})+' om '+hm(used.t)+'.'};
+ else if(sg!==sig(code,slotNow())&&sg!==sig(code,slotNow()-1)) kResult={ok:false,title:'Controlegetal klopt niet',text:'Vraag de leerling om het getal achter de code opnieuw voor te lezen. Het verandert elke 30 seconden.'};
+ else {
+  S.used.push({code,t:Date.now()});S.redeemLog.push({t:Date.now(),name:r.name});
+  const own=S.vouchers.find(x=>x.code===code);if(own){own.status='redeemed';own.redeemedAt=Date.now()}
+  kResult={ok:true,title:'Geldig: '+r.name,text:'Geef het uit. Deze code werkt op dit toestel nooit nog een keer.'};save();
+ }
  render();
 }
 
@@ -427,21 +458,20 @@ const ACT={
  tab:a=>{view=a;closeSheet();render()},
  view:a=>{view=a;kResult=null;render()},
  ob:a=>{
-  if(a==='2'){const n=$('ob-nick').value.trim();if(n.length<2){toast('Kies een bijnaam van minimaal 2 letters');return}S._nick=n;S._klas=$('ob-klas').value}
-  if(a==='3'){if(!$('ob-ok').checked||!$('ob-ouder').checked){toast('Vink beide vakjes aan om mee te doen');return}S.profile={nick:S._nick||'Zonnestraal',klas:S._klas||'4H2',created:Date.now()};delete S._nick;delete S._klas;addPts(50,'Welkomstbonus');save();view='home';render();if(pendingTag){const t=pendingTag;pendingTag=null;startPause(t)}return}
+  if(a==='2'){const n=$('ob-nick').value.trim();if(n.length<2){toast('Vul je naam in (minimaal 2 letters)');return}S._nick=n}
+  if(a==='3'){if(!$('ob-ok').checked||!$('ob-ouder').checked){toast('Vink beide vakjes aan om mee te doen');return}S.profile={nick:S._nick,created:Date.now()};delete S._nick;addPts(50,'Welkomstbonus');save();view='home';render();if(pendingTag){const t=pendingTag;pendingTag=null;startPause(t)}return}
   obStep=+a;render()},
  tap:()=>tapSheet(),
  nfc:()=>nfcScan(),
  start:a=>startPause(a||null),
  squad:()=>squadSheet(),
- sq:a=>{S.squad=S.squad.includes(a)?S.squad.filter(x=>x!==a):[...S.squad,a].slice(0,5);save();squadSheet();render()},
+ sqhost:()=>{S.sq={code:newSquadCode(),role:'host',at:Date.now(),members:[]};save();squadSheet();render()},
+ sqleave:()=>{S.sq=null;save();closeSheet();render()},
  close:()=>closeSheet(),
- demo:()=>finishPause(15*60000,'tag'),
- endtap:()=>tapSheet(true),
- stop:()=>sheet(`<div class="stack"><h2>Telefoon echt nodig?</h2><p class="muted">Geen probleem. Je houdt je offline minuten, maar de buiten- en squadbonus vervallen.</p><button class="btn coral full" data-act="nood">Ja, ontgrendel</button><button class="btn ghost full" data-act="close">Nee, blijf op slot</button></div>`),
- nood:()=>{closeSheet();finishPause(Date.now()-S.active.start,'nood')},
- buy:a=>{const r=REWARDS.find(x=>x.id===a);sheet(`<div class="stack"><h2>${esc(r.name)} voor ${r.pts} punten?</h2><p class="muted">Je krijgt een QR-voucher die 2 dagen geldig is. Gebruik je hem niet, dan krijg je je punten terug.</p><button class="btn sun full" data-act="buy2" data-arg="${r.id}">Ja, maak voucher</button><button class="btn ghost full" data-act="close">Nee</button></div>`)},
- buy2:a=>{const r=REWARDS.find(x=>x.id===a);if(balance()<r.pts){toast('Niet genoeg punten');return}const v={id:'v'+Date.now(),code:newCode(),reward:r.id,name:r.name,pts:r.pts,created:Date.now(),expires:Date.now()+2*864e5,status:'open'};S.vouchers.push(v);addPts(-r.pts,'Voucher: '+r.name);save();closeSheet();openVoucher=v.id;view='voucher';render()},
+ end:()=>finishPause(Date.now()-S.active.start,'klaar'),
+ gotit:a=>{const v=S.vouchers.find(x=>x.id===a);if(v){v.status='redeemed';v.redeemedAt=Date.now();save()}render()},
+ buy:a=>{const r=REWARDS.find(x=>x.id===a);sheet(`<div class="stack"><h2>${esc(r.name)} voor ${r.pts} punten?</h2><p class="muted">Je krijgt een voucher die je bij de kantine laat zien. De punten gaan er meteen af.</p><button class="btn sun full" data-act="buy2" data-arg="${r.id}">Ja, maak voucher</button><button class="btn ghost full" data-act="close">Nee</button></div>`)},
+ buy2:a=>{const i=REWARDS.findIndex(x=>x.id===a),r=REWARDS[i];if(balance()<r.pts){toast('Niet genoeg punten');return}const v={id:'v'+Date.now(),code:newVoucherCode(i),reward:r.id,name:r.name,pts:r.pts,created:Date.now(),status:'open'};S.vouchers.push(v);addPts(-r.pts,'Voucher: '+r.name);save();closeSheet();openVoucher=v.id;view='voucher';render()},
  voucher:a=>{openVoucher=a;view='voucher';render()},
  rk:a=>{rankTab=a;render()},
  starter:()=>{starter=(starter+1+Math.floor(Math.random()*(STARTERS.length-1)))%STARTERS.length;render()},
@@ -457,8 +487,11 @@ document.addEventListener('click',e=>{
 });
 
 /* boot */
-expireVouchers();
+if(!Array.isArray(S.used))S.used=[];
 if(S.active) view='active';
+/* zelfcheck van de offline codes */
+console.assert(parseVoucher(newVoucherCode(0))===REWARDS[0]&&!parseVoucher('0AAAAAA'),'vouchercode');
+console.assert(validSquad(newSquadCode())&&!validSquad('123456'.replace(/./g,'0')+'x'),'squadcode');
 save();render();checkHash();
 }
 </script>

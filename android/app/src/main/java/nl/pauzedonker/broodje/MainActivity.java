@@ -10,9 +10,19 @@ import android.nfc.NfcAdapter;
 import android.nfc.tech.Ndef;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,10 +48,45 @@ public class MainActivity extends Activity {
                 pageReady = true;
                 if (pendingTag != null) { send(pendingTag); pendingTag = null; }
             }
+            // Zelfde adres houden (anders raakt localStorage de punten kwijt), maar de nieuwste gedownloade versie tonen
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                if (APP.equals(req.getUrl().toString()) && cached().exists()) {
+                    try { return new WebResourceResponse("text/html", "utf-8", new FileInputStream(cached())); } catch (IOException ignored) {}
+                }
+                return null;
+            }
         });
         setContentView(web);
         pendingTag = tagFrom(getIntent());
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl(APP);
+        downloadUpdate();
+    }
+
+    private static final String APP = "file:///android_asset/index.html";
+    private static final String UPDATE_URL = "https://jillselten.github.io/project-broodje/index.html";
+
+    private File cached() { return new File(getFilesDir(), "index.html"); }
+
+    /** Haalt op de achtergrond de nieuwste app op; die wordt bij de volgende start gebruikt. Zonder internet gebeurt er niets. */
+    private void downloadUpdate() {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_URL + "?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(15000);
+                if (c.getResponseCode() != 200) return;
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                try (InputStream in = c.getInputStream()) {
+                    byte[] buf = new byte[16384];
+                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                }
+                String html = out.toString("UTF-8");
+                if (!html.contains("<title>Project Broodje</title>") || !html.trim().endsWith("</html>")) return; // half of verkeerd bestand: negeren
+                File tmp = new File(getFilesDir(), "index.tmp");
+                try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(out.toByteArray()); }
+                tmp.renameTo(cached());
+            } catch (Exception ignored) {}
+        }).start();
     }
 
     /** Sticker getikt terwijl de app dicht was of op de achtergrond stond. */
