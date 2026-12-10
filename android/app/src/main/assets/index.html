@@ -174,7 +174,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '1.2';
+const VERSION = '1.3';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -381,12 +381,12 @@ V.rank=()=>{
  const done=S.sessions.filter(s=>s.mins), ws=weekStart();
  let rows;
  if(rankTab==='week'){
-  rows=['Ma','Di','Wo','Do','Vr','Za','Zo'].map((d,i)=>{const a=ws+i*864e5,b=a+864e5;return [d,done.filter(s=>s.end>=a&&s.end<b).reduce((t,s)=>t+s.mins,0),dayKey(new Date(a))===dayKey()]});
+  rows=['Ma','Di','Wo','Do','Vr'].map((d,i)=>{const a=ws+i*864e5,b=a+864e5;return [d,done.filter(s=>s.end>=a&&s.end<b).reduce((t,s)=>t+s.mins,0),dayKey(new Date(a))===dayKey()]});
  } else {
   rows=done.slice().sort((a,b)=>b.mins-a.mins||a.end-b.end).slice(0,10).map(s=>[new Date(s.end).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})+' '+hm(s.start)+(s.squad?' · squad':''),s.mins,false]);
  }
  const max=Math.max(...rows.map(r=>r[1]),1);
- return `<div class="pad stack"><h1>Klassement</h1><p class="muted">${rankTab==='week'?'Jouw offline minuten per dag, deze week: '+weekMins()+' min':'Jouw langste pauzes ooit'}</p>
+ return `<div class="pad stack"><h1>Klassement</h1><p class="muted">${rankTab==='week'?'Jouw offline minuten per schooldag, deze week: '+weekMins()+' min':'Jouw langste pauzes ooit'}</p>
  <div class="seg"><button data-act="rk" data-arg="week" aria-pressed="${rankTab==='week'}">Deze week</button><button data-act="rk" data-arg="rec" aria-pressed="${rankTab==='rec'}">Records</button></div>
  ${rows.length?`<div>${rows.map((r,i)=>`<div class="rk ${r[2]?'me':''}"><span class="num" style="font-size:20px">${rankTab==='week'?'':i+1}</span><div><span>${esc(r[0])}</span><div class="bar"><i style="width:${r[1]?Math.max(2,r[1]/max*100):0}%"></i></div></div><span class="n">${r[1]} min</span></div>`).join('')}</div>`:'<p class="muted">Nog geen pauzes. Je eerste pauze komt hier te staan.</p>'}
  <p class="tiny muted">Alleen echte pauzes van deze telefoon. Een klassement met anderen komt in de online versie.</p></div>`;
