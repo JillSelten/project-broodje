@@ -69,24 +69,31 @@ public class MainActivity extends Activity {
 
     /** Haalt op de achtergrond de nieuwste app op; die wordt bij de volgende start gebruikt. Zonder internet gebeurt er niets. */
     private void downloadUpdate() {
-        new Thread(() -> {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_URL + "?t=" + System.currentTimeMillis()).openConnection();
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(15000);
-                if (c.getResponseCode() != 200) return;
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                try (InputStream in = c.getInputStream()) {
-                    byte[] buf = new byte[16384];
-                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-                }
-                String html = out.toString("UTF-8");
-                if (!html.contains("name=\"app-id\" content=\"pauzepraat\"") || !html.trim().endsWith("</html>")) return; // half of verkeerd bestand: negeren
-                File tmp = new File(getFilesDir(), "index.tmp");
-                try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(out.toByteArray()); }
-                tmp.renameTo(cached());
-            } catch (Exception ignored) {}
-        }).start();
+        new Thread(this::fetchUpdate).start();
+    }
+
+    /** @return "nieuw", "zelfde" of "fout" */
+    private String fetchUpdate() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_URL + "?t=" + System.currentTimeMillis()).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(15000);
+            if (c.getResponseCode() != 200) return "fout";
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[16384];
+                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            }
+            String html = out.toString("UTF-8");
+            if (!html.contains("name=\"app-id\" content=\"pauzepraat\"") || !html.trim().endsWith("</html>")) return "fout"; // half of verkeerd bestand: negeren
+            byte[] now = out.toByteArray();
+            if (cached().exists() && java.util.Arrays.equals(now, java.nio.file.Files.readAllBytes(cached().toPath()))) return "zelfde";
+            File tmp = new File(getFilesDir(), "index.tmp");
+            try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(now); }
+            return tmp.renameTo(cached()) ? "nieuw" : "fout";
+        } catch (Exception e) {
+            return "fout";
+        }
     }
 
     /** Sticker getikt terwijl de app dicht was of op de achtergrond stond. */
@@ -143,5 +150,15 @@ public class MainActivity extends Activity {
             return am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
         }
         @JavascriptInterface public boolean hasNfc() { return nfc != null && nfc.isEnabled(); }
+        /** Update-knop: nu ophalen en bij een nieuwe versie meteen herladen. */
+        @JavascriptInterface public void update() {
+            new Thread(() -> {
+                String r = fetchUpdate();
+                runOnUiThread(() -> {
+                    if (r.equals("nieuw")) web.reload();
+                    else web.evaluateJavascript("window.updateDone&&updateDone('" + r + "')", null);
+                });
+            }).start();
+        }
     }
 }

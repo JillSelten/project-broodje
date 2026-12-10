@@ -148,6 +148,7 @@ const APP_URL = 'https://claude.ai/artifact/1C7HQVztduf5Sq989fT2Ku';
 const KEY = 'broodje.v1', SECRET = 'pauze-is-donker';
 const NATIVE = window.Android || null; // alleen in de Android-app: NFC en scherm vastzetten
 window.broodjeTag = id => startPause(id);
+window.updateDone = r => toast(r==='zelfde'?'Je hebt al de nieuwste versie':'Geen update gevonden. Heb je internet?');
 const CAP = 30, MINMIN = 2;
 const PAUSES = [['10:15','10:35'],['12:30','13:00']];
 const TAGS = [
@@ -174,7 +175,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '1.4';
+const VERSION = '1.5';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -399,6 +400,7 @@ V.me=()=>{
  const tot=S.sessions.reduce((a,s)=>a+s.mins,0), red=S.vouchers.filter(v=>v.status==='redeemed').length;
  const B=[['Eerste pauze',S.sessions.some(s=>s.mins)],['Buitenmens',S.sessions.filter(s=>s.zone==='buiten'&&s.mins).length>=5],['Squad goals',S.sessions.filter(s=>s.squad&&s.mins).length>=3],['Broodjesfan',red>=1]];
  return `<div class="pad stack"><div class="row"><span class="num" style="width:64px;height:64px;border-radius:50%;background:var(--sun);color:#3a2600;display:grid;place-items:center;font-size:30px">${esc(S.profile.nick[0]||'?')}</span><div><h1>${esc(S.profile.nick)}</h1><p class="muted">Versie ${VERSION}</p></div></div>
+ <button class="btn ghost full" data-act="upd">Zoek naar update</button>
  <div class="card row"><div class="grow"><p class="muted small">Offline totaal</p><p class="num" style="font-size:26px">${tot} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:26px">${S.sessions.filter(s=>s.mins).length}</p></div><div class="grow"><p class="muted small">Broodjes</p><p class="num" style="font-size:26px">${red}</p></div></div>
  <div class="badges">${B.map(([n,on])=>`<div class="badge ${on?'on':''}"><span>${icon(on?'check':'nfc','')}</span>${n}</div>`).join('')}</div>
  <h3>Geschiedenis</h3>${S.ledger.length?`<div class="lines">${S.ledger.slice(-8).reverse().map(l=>`<div><span class="small">${esc(l.why)}<br><span class="muted tiny">${new Date(l.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})} ${hm(l.t)}</span></span><b>${l.pts>0?'+':''}${l.pts}</b></div>`).join('')}</div>`:'<p class="muted">Nog niets. Start je eerste pauze!</p>'}
@@ -479,7 +481,9 @@ const ACT={
  ch:a=>{if(completeChallenge(a))toast('Top! +10 punten');render()},
  copy:a=>{navigator.clipboard.writeText(a).then(()=>toast('Link gekopieerd'),()=>toast('Kopiëren lukte niet, selecteer de link'))},
  wipe:()=>sheet(`<div class="stack"><h2>Alles wissen?</h2><p class="muted">Je punten, vouchers en geschiedenis worden van deze telefoon verwijderd. Dit kun je niet ongedaan maken.</p><button class="btn coral full" data-act="wipe2">Ja, wis alles</button><button class="btn ghost full" data-act="close">Annuleer</button></div>`),
- wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()}
+ wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
+ // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
+ upd:()=>{if(NATIVE&&NATIVE.update){toast('Zoeken naar update…');NATIVE.update()}else location.reload()}
 };
 document.addEventListener('click',e=>{
  if(e.target.id==='scrim'){closeSheet();return}
