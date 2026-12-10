@@ -231,7 +231,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '3.4';
+const VERSION = '3.5';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -249,9 +249,10 @@ let view = S.profile ? 'home' : 'onboard', obStep = 0, rankTab = 'week', starter
 const balance = () => Math.round(S.ledger.reduce((a,l)=>a+l.pts,0)*100)/100;
 const fmt = n => (+n).toLocaleString('nl-NL',{maximumFractionDigits:2});
 const PPS = 1/60; // punten per seconde offline (0,0167): een volle minuut blijft 1 punt
-const earnedWeek = () => S.ledger.filter(l=>l.pts>0&&l.t>=weekStart()&&l.why!=='Welkomstbonus').reduce((a,l)=>a+l.pts,0);
+const FREE = ['Welkomstbonus','Admin: testpunten']; // tellen niet mee voor de weeklimiet
+const earnedWeek = () => S.ledger.filter(l=>l.pts>0&&l.t>=weekStart()&&!FREE.includes(l.why)).reduce((a,l)=>a+l.pts,0);
 // verdiende punten worden afgekapt op WEEKCAP per week; geeft terug wat er echt bij kwam
-const addPts = (pts,why) => {if(pts>0&&why!=='Welkomstbonus')pts=Math.max(0,Math.round(Math.min(pts,WEEKCAP-earnedWeek())*100)/100);if(pts)S.ledger.push({t:Date.now(),pts,why});return pts};
+const addPts = (pts,why) => {if(pts>0&&!FREE.includes(why))pts=Math.max(0,Math.round(Math.min(pts,WEEKCAP-earnedWeek())*100)/100);if(pts)S.ledger.push({t:Date.now(),pts,why});return pts};
 const weekStart = () => {const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()};
 const weekMins = () => S.sessions.filter(s=>s.end>=weekStart()).reduce((a,s)=>a+s.mins,0);
 const toMin = s => {const [h,m]=s.split(':');return +h*60+ +m};
@@ -494,7 +495,7 @@ V.me=()=>{
  <p class="small muted">Een pauze starten kan alleen tijdens de pauzetijden: ${PAUSES.map(p=>p.join("–")).join(" en ")}.</p>
  <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Zonder inloggen staat alles alleen op deze telefoon. Log je in, dan gaan je naam, e-mail en de start- en eindtijd van je pauzes naar de server (in de EU) voor het schoolklassement. Uitloggen kan altijd.</p></details>
  <button class="btn ghost full" data-act="view" data-arg="kantine">Kantine-modus</button>
- ${S.admin?`<button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button>`:""}
+ ${S.admin?`<div class="card stack"><h3>Admin</h3><div class="row"><input id="adm-pts" type="number" inputmode="decimal" value="100" style="width:90px"><button class="btn sm" data-act="admpts">Punten geven</button></div><p class="tiny muted">Alleen op deze telefoon, voor testen. Telt niet mee voor de weeklimiet. Een min-getal haalt punten weg.</p><button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button></div>`:""}
  <button class="btn coral full" data-act="wipe">Account en gegevens wissen</button></div>`;
 };
 V.kantine=()=>{
@@ -567,6 +568,7 @@ const ACT={
  starter:()=>{starter=(starter+1+Math.floor(Math.random()*(STARTERS.length-1)))%STARTERS.length;render()},
  ch:a=>{completeChallenge(a);render()},
  // navigator.clipboard ontbreekt soms in de Android-app; dan via een verborgen tekstvak kopiëren
+  admpts:()=>{if(!S.admin)return;let n=Math.round(parseFloat($('adm-pts').value)*100)/100;if(n<0)n=Math.max(n,-balance());if(!n){toast('Vul een aantal in');return}addPts(n,'Admin: testpunten');save();toast((n>0?'+':'')+fmt(n)+' punten');render()},
  copy:a=>{const old=()=>{const t=document.createElement('textarea');t.value=a;document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Link gekopieerd':'Kopiëren lukte niet, typ de link over')};navigator.clipboard?navigator.clipboard.writeText(a).then(()=>toast('Link gekopieerd'),old):old()},
  wipe:()=>sheet(`<div class="stack"><h2>Alles wissen?</h2><p class="muted">Je punten, vouchers en geschiedenis worden van deze telefoon verwijderd. Dit kun je niet ongedaan maken.</p><button class="btn coral full" data-act="wipe2">Ja, wis alles</button><button class="btn ghost full" data-act="close">Annuleer</button></div>`),
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
