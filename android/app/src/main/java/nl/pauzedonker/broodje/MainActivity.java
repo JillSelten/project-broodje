@@ -9,7 +9,11 @@ import android.nfc.NdefRecord;
 import android.nfc.NfcAdapter;
 import android.nfc.tech.Ndef;
 import android.os.Bundle;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -30,6 +34,7 @@ public class MainActivity extends Activity {
     private NfcAdapter nfc;
     private String pendingJs;
     private boolean pageReady;
+    private PermissionRequest camWait; // cameravraag van de kantine-scanner, wacht op Android-toestemming
 
     @Override
     protected void onCreate(Bundle state) {
@@ -44,6 +49,15 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView v, String url) {
                 pageReady = true;
                 if (pendingJs != null) { web.evaluateJavascript(pendingJs, null); pendingJs = null; }
+            }
+        });
+        // camera voor de QR-scanner in kantine-modus
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest r) {
+                runOnUiThread(() -> {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources());
+                    else { camWait = r; requestPermissions(new String[]{Manifest.permission.CAMERA}, 1); }
+                });
             }
         });
         setContentView(web);
@@ -91,6 +105,13 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return "fout";
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (camWait == null) return;
+        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) camWait.grant(camWait.getResources()); else camWait.deny();
+        camWait = null;
     }
 
     /** Sticker getikt of inloglink geopend terwijl de app dicht was of op de achtergrond stond. */

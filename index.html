@@ -168,7 +168,7 @@ async function sb(path,body,extra){
  return j;
 }
 // admin staat op de server (tabel admins); alleen voor testen buiten de pauzetijden
-const checkAdmin = () => S.auth&&sb('/rest/v1/rpc/my_admin').then(r=>{if(S.admin!==!!r){S.admin=!!r;save();render()}}).catch(()=>{});
+const checkAdmin = () => S.auth&&sb('/rest/v1/rpc/my_role').then(r=>{const a=r==='admin',k=a||r==='kantine';if(S.admin!==a||S.kantine!==k){S.admin=a;S.kantine=k;save();render()}}).catch(()=>{});
 const syncProfile = () => S.auth&&S.profile&&sb('/rest/v1/profiles?on_conflict=id',{id:S.auth.id,name:S.profile.nick},{Prefer:'resolution=merge-duplicates'}).catch(()=>{});
 async function loadSchool(period){
  school={period,rows:null};render();
@@ -231,7 +231,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '3.6';
+const VERSION = '3.7';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -494,13 +494,14 @@ V.me=()=>{
  <h3>Instellingen</h3>
  <p class="small muted">Een pauze starten kan alleen tijdens de pauzetijden: ${PAUSES.map(p=>p.join("–")).join(" en ")}.</p>
  <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Zonder inloggen staat alles alleen op deze telefoon. Log je in, dan gaan je naam, e-mail en de start- en eindtijd van je pauzes naar de server (in de EU) voor het schoolklassement. Uitloggen kan altijd.</p></details>
- <button class="btn ghost full" data-act="view" data-arg="kantine">Kantine-modus</button>
+ ${S.kantine?`<button class="btn ghost full" data-act="view" data-arg="kantine">Kantine-modus</button>`:""}
  ${S.admin?`<div class="card stack"><h3>Admin</h3><div class="row"><input id="adm-pts" type="number" inputmode="decimal" value="100" style="width:90px"><button class="btn sm" data-act="admpts">Punten geven</button></div><p class="tiny muted">Alleen op deze telefoon, voor testen. Telt niet mee voor de weeklimiet. Een min-getal haalt punten weg.</p><button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button></div>`:""}
  <button class="btn coral full" data-act="wipe">Account en gegevens wissen</button></div>`;
 };
 V.kantine=()=>{
+ if(!S.kantine)return V.me();
  const today=S.redeemLog.filter(r=>dayKey(new Date(r.t))===dayKey());
- return `<div class="pad stack"><button class="btn ghost sm" data-act="tab" data-arg="me">Terug</button><h1>Kantine</h1><p class="muted">Scan de QR-code van de voucher, of typ de code en het controlegetal.</p>${'BarcodeDetector' in window?`<button class="btn full" data-act="scan">${scanning?'Stop scannen':'Scan QR-code'}</button><video id="scanv" playsinline muted style="width:100%;border-radius:16px;${scanning?'':'display:none'}"></video>`:'<p class="tiny muted">QR scannen werkt in Chrome op Android via de webversie. Hier: code overtypen.</p>'}
+ return `<div class="pad stack"><button class="btn ghost sm" data-act="tab" data-arg="me">Terug</button><h1>Kantine</h1><p class="muted">Scan de QR-code van de voucher, of typ de code en het controlegetal.</p>${navigator.mediaDevices?`<button class="btn full" data-act="scan">${scanning?'Stop scannen':'Scan QR-code'}</button><video id="scanv" playsinline muted style="width:100%;border-radius:16px;${scanning?'':'display:none'}"></video>`:'<p class="tiny muted">Deze telefoon kan niet scannen. Typ de code over.</p>'}
  <form id="kform" class="stack"><div class="row"><input id="k-code" placeholder="Code, bv. 3K7P2QX" maxlength="7" autocomplete="off" style="text-transform:uppercase"><input id="k-sig" placeholder="00" maxlength="2" inputmode="numeric" style="width:84px"></div><button class="btn sun full">Controleer en geef uit</button></form>
  ${kResult?`<div class="card ${kResult.ok?'ok':'bad'}"><h2>${esc(kResult.title)}</h2><p>${esc(kResult.text)}</p></div>`:''}
  <h3>Vandaag uitgegeven: ${today.length}</h3>${today.length?`<div class="lines">${today.slice().reverse().map(r=>`<div><span>${esc(r.name)}</span><b>${hm(r.t)}</b></div>`).join('')}</div>`:'<p class="muted small">Nog niets uitgegeven.</p>'}
@@ -529,15 +530,23 @@ function tick(){
 }
 setInterval(tick,1000);
 
-// QR scannen in kantine-modus: camera + BarcodeDetector (Chrome Android, alleen via https)
+// QR scannen in kantine-modus: BarcodeDetector als die er is (Chrome), anders jsQR (Android-app, iPhone)
 let scanning=false,scanStream=null;
 const stopScan=()=>{scanning=false;if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null};
+const loadJsQR=()=>window.jsQR?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
 async function startScan(){
+ let det=null;
+ if('BarcodeDetector' in window)det=new BarcodeDetector({formats:['qr_code']});
+ else try{await loadJsQR()}catch(e){toast('QR-lezer laden lukte niet: internet nodig. Typ de code over.');return}
  try{scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){toast('Geen toegang tot de camera');return}
  scanning=true;render();const v=$('scanv');v.srcObject=scanStream;v.play().catch(()=>{});
- const det=new BarcodeDetector({formats:['qr_code']});
+ const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+ const read=async()=>{
+  if(det){const c=await det.detect(v).catch(()=>[]);return c[0]&&c[0].rawValue}
+  if(!v.videoWidth)return null;cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);
+  const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);return r&&r.data};
  while(scanning&&view==='kantine'){
-  const c=await det.detect(v).catch(()=>[]),m=c[0]&&/^BROODJE\|([^|]+)\|\d+\|(\d+)$/.exec(c[0].rawValue);
+  const txt=await read(),m=txt&&/^BROODJE\|([^|]+)\|\d+\|(\d+)$/.exec(txt);
   if(m){stopScan();redeem(m[1],m[2]);return}
   await new Promise(r=>setTimeout(r,250));
  }
@@ -589,7 +598,7 @@ const ACT={
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
  // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
  login:()=>loginSheet(),
- logout:()=>{S.auth=null;S.admin=false;school=null;save();toast('Uitgelogd');render()},
+ logout:()=>{S.auth=null;S.admin=false;S.kantine=false;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>findUpdate(),
  upd2:()=>{closeSheet();toast('Updaten…');if(NATIVE&&NATIVE.update)NATIVE.update();else location.replace(location.pathname+'?v='+Date.now())}

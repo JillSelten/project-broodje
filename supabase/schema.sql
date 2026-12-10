@@ -91,3 +91,13 @@ revoke execute on function public.my_admin() from public, anon;
 grant execute on function public.my_admin() to authenticated;
 -- Admin toevoegen (in de SQL Editor, niet in de app):
 --   insert into public.admins values ('jouw@email.nl');
+
+-- Rollen: 'admin' (alles) of 'kantine' (alleen kantine-modus).
+alter table public.admins add column if not exists role text not null default 'admin' check (role in ('admin','kantine'));
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select role from admins where lower(email) = lower(auth.jwt() ->> 'email');
+$$;
+revoke execute on function public.my_role() from public, anon;
+grant execute on function public.my_role() to authenticated;
+-- Kantine-account toevoegen:  insert into public.admins values ('kantine@school.nl','kantine');
