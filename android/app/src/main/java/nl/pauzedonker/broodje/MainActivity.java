@@ -10,14 +10,11 @@ import android.nfc.NfcAdapter;
 import android.nfc.tech.Ndef;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,29 +45,29 @@ public class MainActivity extends Activity {
                 pageReady = true;
                 if (pendingJs != null) { web.evaluateJavascript(pendingJs, null); pendingJs = null; }
             }
-            // Zelfde adres houden (anders raakt localStorage de punten kwijt), maar de nieuwste gedownloade versie tonen
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
-                if (APP.equals(req.getUrl().toString()) && cached().exists()) {
-                    try { return new WebResourceResponse("text/html", "utf-8", new FileInputStream(cached())); } catch (IOException ignored) {}
-                }
-                return null;
-            }
         });
         setContentView(web);
         handle(getIntent());
+        load(); // geen automatische download meer: updaten alleen via de knop, na akkoord
+    }
+
+    /** Toont de nieuwste gedownloade versie (anders die uit de APK), op hetzelfde adres zodat localStorage met de punten blijft. */
+    private void load() {
+        pageReady = false;
+        try {
+            if (cached().exists()) {
+                String html = new String(java.nio.file.Files.readAllBytes(cached().toPath()), "UTF-8");
+                web.loadDataWithBaseURL(APP, html, "text/html", "utf-8", APP);
+                return;
+            }
+        } catch (IOException ignored) {}
         web.loadUrl(APP);
-        downloadUpdate();
     }
 
     private static final String APP = "file:///android_asset/index.html";
     private static final String UPDATE_URL = "https://jillselten.github.io/project-broodje/index.html";
 
     private File cached() { return new File(getFilesDir(), "index.html"); }
-
-    /** Haalt op de achtergrond de nieuwste app op; die wordt bij de volgende start gebruikt. Zonder internet gebeurt er niets. */
-    private void downloadUpdate() {
-        new Thread(this::fetchUpdate).start();
-    }
 
     /** @return "nieuw", "zelfde" of "fout" */
     private String fetchUpdate() {
@@ -156,13 +153,13 @@ public class MainActivity extends Activity {
             return am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
         }
         @JavascriptInterface public boolean hasNfc() { return nfc != null && nfc.isEnabled(); }
-        /** Update-knop: nu ophalen en bij een nieuwe versie meteen herladen. */
+        /** Na "Updaten" in de app: ophalen en de nieuwe versie laden. */
         @JavascriptInterface public void update() {
             new Thread(() -> {
                 String r = fetchUpdate();
                 runOnUiThread(() -> {
-                    if (r.equals("nieuw")) web.reload();
-                    else web.evaluateJavascript("window.updateDone&&updateDone('" + r + "')", null);
+                    if (r.equals("fout")) web.evaluateJavascript("window.updateDone&&updateDone('fout')", null);
+                    else load();
                 });
             }).start();
         }
