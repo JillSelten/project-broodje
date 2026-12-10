@@ -26,7 +26,7 @@ import java.net.URL;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Toont de Broodje-web-app en voegt toe wat een website niet kan: NFC-stickers lezen en de telefoon vastzetten op deze app. */
+/** Toont de PauzePraat-web-app en voegt toe wat een website niet kan: NFC-stickers lezen en de telefoon vastzetten op deze app. */
 public class MainActivity extends Activity {
     private static final Pattern TIK = Pattern.compile("#tik-([a-z0-9-]+)");
     private WebView web;
@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
                     for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
                 }
                 String html = out.toString("UTF-8");
-                if (!html.contains("<title>Project Broodje</title>") || !html.trim().endsWith("</html>")) return; // half of verkeerd bestand: negeren
+                if (!html.contains("name=\"app-id\" content=\"pauzepraat\"") || !html.trim().endsWith("</html>")) return; // half of verkeerd bestand: negeren
                 File tmp = new File(getFilesDir(), "index.tmp");
                 try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(out.toByteArray()); }
                 tmp.renameTo(cached());

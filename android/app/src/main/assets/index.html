@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5BC0EB">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Project Broodje</title>
+<title>PauzePraat</title>
+<meta name="app-id" content="pauzepraat">
 <meta name="claude:search" content="Mobiele schoolapp die leerlingen beloont voor een telefoonvrije pauze. Je tikt op een NFC-Pauzepunt of drukt op de zonknop, vergrendelt je telefoon en verdient punten, met bonussen voor buiten en voor een squad. Punten wissel je in voor een broodje via een eenmalige QR-voucher, met een anoniem klassement, challenges en een kantine-modus. Lijkt op een spaarkaart of loyaliteitsapp met een vrolijk schoolplein.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
@@ -129,7 +130,7 @@ details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;alig
  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 <div class="app" id="app">
- <main id="main" tabindex="-1"><div class="pad"><h1>Project Broodje</h1><p class="muted">App wordt geladen…</p></div></main>
+ <main id="main" tabindex="-1"><div class="pad"><h1>PauzePraat</h1><p class="muted">App wordt geladen…</p></div></main>
  <nav class="tabs" id="tabs" aria-label="Hoofdmenu">
   <button data-act="tab" data-arg="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Pauze</button>
   <button data-act="tab" data-arg="shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>Winkel</button>
@@ -277,7 +278,7 @@ async function nfcScan(){
 const V={};
 V.onboard=()=>{
  const st=`<div class="steps">${[0,1,2].map(i=>`<i class="${i<=obStep?'on':''}"></i>`).join('')}</div>`;
- if(obStep===0) return `<div class="hero" style="height:230px">${scene()}<div class="hello"><h1>Pauze = Donker</h1></div></div>
+ if(obStep===0) return `<div class="hero" style="height:230px">${scene()}<div class="hello"><div><h1>PauzePraat</h1><p style="font-weight:800">Pauze = Donker</p></div></div></div>
  <div class="pad stack">${st}<h2>Leg je telefoon weg, verdien een broodje</h2>
  <div class="how"><b class="n">1</b><p><b>Start je pauze.</b> Druk op de zon, of tik op een Pauzepunt-sticker als je school die heeft.</p></div>
  <div class="how"><b class="n">2</b><p><b>Telefoon weg.</b> Elke minuut is een punt. Met je squad krijg je 50% extra, buiten bij een sticker +5.</p></div>

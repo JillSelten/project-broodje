@@ -1,6 +1,6 @@
-# Project Broodje – "Pauze = Donker"
+# PauzePraat – "Pauze = Donker"
 
-Schoolapp die leerlingen beloont voor een telefoonvrije pauze. Druk op de zon (of tik op een NFC-sticker): de pauze start en op Android wordt de telefoon vastgezet op de app. Druk op **Pauze klaar** en je krijgt punten. Punten wissel je in de kantine in voor een gezond broodje.
+PauzePraat (Project Broodje) is een schoolapp die leerlingen beloont voor een telefoonvrije pauze. Druk op de zon (of tik op een NFC-sticker): de pauze start en op Android wordt de telefoon vastgezet op de app. Druk op **Pauze klaar** en je krijgt punten. Punten wissel je in de kantine in voor een gezond broodje.
 
 - **Web-app:** https://jillselten.github.io/project-broodje/
 - **Android-app:** download de APK onder **Releases**
