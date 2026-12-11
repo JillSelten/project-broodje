@@ -194,7 +194,7 @@ function signupCodeSheet(m){
  <form id="sucode" class="stack"><input id="su-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required><button class="btn sun full">Bevestigen</button></form>
  <button class="btn ghost full" data-act="resend" data-arg="${esc(m)}">Stuur de code opnieuw</button></div>`);
  $('sucode').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;
-  try{const j=await sb('/auth/v1/verify',{type:'signup',email:m,token:$('su-code').value.trim()});closeSheet();afterLogin(j)}
+  try{const j=await sb('/auth/v1/verify',{type:'signup',email:m,token:$('su-code').value.trim()});closeSheet();afterLogin(j);setTimeout(offerMfa,300)}
   catch(err){b.disabled=false;toast(/expired|invalid|token/i.test(err.message)?'Code klopt niet of is verlopen':err.message)}});
 }
 function mfaCodeSheet(fid){
@@ -208,6 +208,8 @@ async function mfaVerify(fid,code,b,done){
  try{const c=await sb(`/auth/v1/factors/${fid}/challenge`,{}),j=await sb(`/auth/v1/factors/${fid}/verify`,{challenge_id:c.id,code});closeSheet();afterLogin(j);if(done)toast(done)}
  catch(e){b.disabled=false;toast(/invalid|code|expired/i.test(e.message)?'Code klopt niet. Typ de nieuwste code uit de app.':e.message)}
 }
+// leerlingen: na een nieuw account één keer de keuze voor 2FA (niet verplicht)
+const offerMfa = () => S.auth&&!S.admin&&!S.kantine&&aal()!=="aal2"&&sheet(`<div class="stack"><h2>Extra beveiliging?</h2><p class="muted">Met twee-factor (2FA) heb je naast je wachtwoord ook een code uit een app nodig om in te loggen. Het is niet verplicht; je kunt het later ook aanzetten bij Instellingen.</p><button class="btn sun full" data-act="mfa">Ja, 2FA instellen</button><button class="btn ghost full" data-act="close">Nee, niet nu</button></div>`);
 async function mfaNeeded(){try{const f=totpOf(await sb('/auth/v1/user',null,null,'GET'));f?mfaCodeSheet(f.id):mfaEnroll(true)}catch(e){}}
 async function mfaEnroll(forced){
  try{
@@ -226,7 +228,7 @@ async function mfaEnroll(forced){
 // Inloggen; bestaat het account nog niet, dan wordt het gemaakt. Supabase bewaart het wachtwoord (gehasht), de app niet.
 async function passLogin(m,p){
  try{
-  let j;
+  let j,isNew=false;
   try{j=await sb('/auth/v1/token?grant_type=password',{email:m,password:p})}
   catch(e){
    // account bestaat maar is nog niet bevestigd: nieuwe code sturen en om de code vragen
@@ -234,9 +236,10 @@ async function passLogin(m,p){
    if(!/invalid login/i.test(e.message))throw e;
    try{j=await sb('/auth/v1/signup',{email:m,password:p})}
    catch(e2){throw /already|registered|exists/i.test(e2.message)?new Error('Wachtwoord klopt niet'):e2}
+   isNew=true;
    if(!j||!j.access_token){setTimeout(()=>signupCodeSheet(m),0);return true} // bevestiging per mail staat aan
   }
-  afterLogin(j);return true;
+  afterLogin(j);if(isNew)setTimeout(offerMfa,300);return true;
  }catch(e){toast(/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':/at least 6|weak/i.test(e.message)?'Kies een wachtwoord van minstens 6 tekens':e.message);return false}
 }
 const PWFIELD = id => `<input id="${id}" type="password" minlength="6" autocomplete="current-password" placeholder="Wachtwoord (minstens 6 tekens)">`;
@@ -307,7 +310,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '5.6';
+const VERSION = '5.7';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
@@ -618,7 +621,7 @@ V.me=()=>{
  <p class="small muted">Een pauze starten kan alleen tijdens de pauzetijden: ${PAUSES.map(p=>p.join("–")).join(" en ")}.</p>
  <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Zonder inloggen staat alles alleen op deze telefoon. Log je in, dan gaan je naam, e-mail en de start- en eindtijd van je pauzes naar de server (in de EU) voor het schoolklassement. Uitloggen kan altijd.</p></details>
  ${S.kantine?`<button class="btn ghost full" data-act="view" data-arg="kantine">Kantine-modus</button>`:""}
- ${S.admin?`<div class="card stack"><h3>Admin</h3><div class="row"><input id="adm-pts" type="number" inputmode="decimal" value="100" style="width:90px"><button class="btn sm" data-act="admpts">Punten geven</button></div><p class="tiny muted">Alleen op deze telefoon, voor testen. Telt niet mee voor de weeklimiet. Een min-getal haalt punten weg.</p><button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button><button class="btn ghost full" data-act="admreset">Reset testdata</button></div>`:""}
+ ${S.admin?`<div class="card stack"><h3>Admin</h3><div class="row"><input id="adm-pts" type="number" inputmode="decimal" value="100" style="width:90px"><button class="btn sm" data-act="admpts">Punten geven</button></div><p class="tiny muted">Alleen op deze telefoon, voor testen. Telt niet mee voor de weeklimiet. Een min-getal haalt punten weg.</p><button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button><button class="btn ghost full" data-act="admreset">Reset testdata</button><details class="card"><summary><b>E-mail van een account wijzigen</b></summary><div class="stack" style="margin-top:10px"><p class="small muted">Voor als iemand een nieuw e-mailadres heeft. Wachtwoord, punten en klassement blijven.</p><input id="chm-old" type="email" inputmode="email" placeholder="Oud e-mailadres"><input id="chm-new" type="email" inputmode="email" placeholder="Nieuw e-mailadres"><button class="btn sun full" data-act="chmail">Wijzigen</button></div></details></div>`:""}
  <button class="btn coral full" data-act="wipe">Account en gegevens wissen</button></div>`;
 };
 V.kantine=()=>{
@@ -732,6 +735,8 @@ const ACT={
  forgot:()=>forgotPw(),
  resend:a=>sb('/auth/v1/resend',{type:'signup',email:a}).then(()=>toast('Nieuwe code verstuurd'),e=>toast(/rate|limit|seconds/i.test(e.message)?'Even wachten voor je een nieuwe code vraagt':e.message)),
  mfa:()=>mfaEnroll(false),
+ chmail:async()=>{const o=$('chm-old').value.trim(),n=$('chm-new').value.trim();if(!o||!n){toast('Vul beide e-mailadressen in');return}
+  try{await sb('/rest/v1/rpc/admin_change_email',{p_old:o,p_new:n});$('chm-old').value=$('chm-new').value='';toast('Gewijzigd. Die persoon logt voortaan in met '+n)}catch(e){toast(e.message)}},
  logout:()=>{closeSheet();S.auth=null;mfaAsked=false;S.admin=false;S.kantine=false;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>findUpdate(),

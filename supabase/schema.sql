@@ -203,3 +203,22 @@ create or replace function public.my_admin() returns boolean
 language sql stable security definer set search_path = public as $$
   select public.my_role() = 'admin';
 $$;
+
+-- Admin wijzigt het e-mailadres van een account (bijv. leerling heeft een nieuwe mail). Geen mail nodig.
+create or replace function public.admin_change_email(p_old text, p_new text) returns text
+language plpgsql security definer set search_path = public, auth as $$
+declare uid uuid; nw text := lower(trim(p_new));
+begin
+  if coalesce(public.my_role(), '') <> 'admin' then raise exception 'Alleen voor admins met 2FA'; end if;
+  if nw !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Ongeldig e-mailadres'; end if;
+  if exists (select 1 from auth.users where lower(email) = nw) then raise exception 'Dit e-mailadres heeft al een account'; end if;
+  select id into uid from auth.users where lower(email) = lower(trim(p_old));
+  if uid is null then raise exception 'Geen account met dit e-mailadres'; end if;
+  update auth.users set email = nw, updated_at = now() where id = uid;
+  update auth.identities set identity_data = identity_data || jsonb_build_object('email', nw), updated_at = now()
+    where user_id = uid and provider = 'email';
+  update public.admins set email = nw where lower(email) = lower(trim(p_old));
+  return 'ok';
+end $$;
+revoke execute on function public.admin_change_email(text, text) from public, anon;
+grant execute on function public.admin_change_email(text, text) to authenticated;
