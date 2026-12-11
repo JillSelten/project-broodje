@@ -171,10 +171,10 @@ async function sb(path,body,extra,method='POST'){
 }
 // admin staat op de server (tabel admins); alleen voor testen buiten de pauzetijden
 // admin/kantine zonder 2FA-sessie krijgt 'admin_mfa'/'kantine_mfa': eerst 2FA instellen of de code invullen
-let mfaAsked=false;
+let mfaAsked=false,needMfa=false;
 // admin-actie geweigerd omdat de sessie geen 2FA heeft: rol opnieuw ophalen, dat vraagt de 2FA-code
 const adminErr = e => {if(/2FA/.test(e.message)){mfaAsked=false;checkAdmin()}toast(e.message)};
-const checkAdmin = () => S.auth&&sb('/rest/v1/rpc/my_role').then(r=>{if(r&&/_mfa$/.test(r)&&!mfaAsked){mfaAsked=true;mfaNeeded()}const a=r==='admin',k=a||r==='kantine';if(S.admin!==a||S.kantine!==k){S.admin=a;S.kantine=k;save();render()}}).catch(()=>{});
+const checkAdmin = () => S.auth&&sb("/rest/v1/rpc/my_role").then(r=>{needMfa=!!(r&&/_mfa$/.test(r));if(needMfa&&!mfaAsked){mfaAsked=true;mfaNeeded()}const a=r==='admin',k=a||r==='kantine';if(S.admin!==a||S.kantine!==k){S.admin=a;S.kantine=k;save();render()}}).catch(()=>{});
 const syncProfile = () => S.auth&&S.profile&&sb('/rest/v1/profiles?on_conflict=id',{id:S.auth.id,name:S.profile.nick},{Prefer:'resolution=merge-duplicates'}).catch(()=>{});
 async function loadSchool(period){
  school={period,rows:null};render();
@@ -312,7 +312,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '6.1';
+const VERSION = '6.2';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
@@ -613,7 +613,7 @@ V.me=()=>{
  const tot=S.sessions.reduce((a,s)=>a+s.mins,0), red=S.vouchers.filter(v=>v.status==='redeemed').length;
  const B=[['Eerste pauze',S.sessions.some(s=>s.mins)],['Buitenmens',S.sessions.filter(s=>s.zone==='buiten'&&s.mins).length>=5],['Squad goals',S.sessions.filter(s=>s.squad&&s.mins).length>=3],['Broodjesfan',red>=1]];
  return `<div class="pad stack"><div class="row"><span class="num" style="width:64px;height:64px;border-radius:50%;background:var(--sun);color:#3a2600;display:grid;place-items:center;font-size:30px">${esc(S.profile.nick[0]||'?')}</span><div><h1>${esc(S.profile.nick)}</h1><p class="muted">Versie ${VERSION}</p></div></div>
- ${S.auth?`<div class="card row"><span class="grow small">Ingelogd als <b>${esc(S.auth.email)}</b>${S.admin?"<br><b>Admin:</b> je kunt ook buiten de pauzetijden testen":""}</span><button class="btn sm ghost" data-act="logout">Uitloggen</button></div>`:`<button class="btn sun full" data-act="login">Inloggen met e-mail</button>`}
+ ${S.auth?`<div class="card row"><span class="grow small">Ingelogd als <b>${esc(S.auth.email)}</b>${S.admin?"<br><b>Admin:</b> je kunt ook buiten de pauzetijden testen":""}</span><button class="btn sm ghost" data-act="logout">Uitloggen</button></div>${needMfa?`<button class="btn sun full" data-act="mfacode">Admin: vul je 2FA-code in</button>`:""}`:`<button class="btn sun full" data-act="login">Inloggen met e-mail</button>`}
  <button class="btn ghost full" data-act="upd">Zoek naar update</button>
  <div class="card row"><div class="grow"><p class="muted small">Offline totaal</p><p class="num" style="font-size:26px">${tot} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:26px">${S.sessions.filter(s=>s.mins).length}</p></div><div class="grow"><p class="muted small">Broodjes</p><p class="num" style="font-size:26px">${red}</p></div></div>
  <div class="badges">${B.map(([n,on])=>`<div class="badge ${on?'on':''}"><span>${icon(on?'check':'nfc','')}</span>${n}</div>`).join('')}</div>
@@ -750,6 +750,7 @@ const ACT={
   sheet(`<div class="stack"><h2>E-mailaanvragen</h2>${l.length?l.map(r=>`<div class="card stack"><b>${esc(r.name||'(geen naam)')}</b><span class="small">Oud: ${esc(r.old_email)}<br>Nieuw: <b>${esc(r.new_email)}</b><br>Reden: ${esc(r.reason||"-")}<br>${new Date(r.created_at).toLocaleString('nl-NL')}</span><p class="small muted">Check: ken je deze persoon en klopt het nieuwe adres? Vraag het na als je twijfelt.</p><div class="row"><button class="btn sun" data-act="mailok" data-arg="${r.id}">Goedkeuren</button><button class="btn ghost" data-act="mailno" data-arg="${r.id}">Afwijzen</button></div></div>`).join(''):'<p class="muted">Geen open aanvragen.</p>'}<button class="btn ghost full" data-act="close">Sluiten</button></div>`)},
  mailok:async a=>{try{await sb('/rest/v1/rpc/admin_handle_email_request',{p_id:+a,p_ok:true});toast('Goedgekeurd: e-mailadres is gewijzigd');ACT.mailreqs()}catch(e){adminErr(e)}},
  mailno:async a=>{try{await sb('/rest/v1/rpc/admin_handle_email_request',{p_id:+a,p_ok:false});toast('Afgewezen');ACT.mailreqs()}catch(e){adminErr(e)}},
+ mfacode:()=>mfaNeeded(),
  chmail:async()=>{const o=$('chm-old').value.trim(),n=$('chm-new').value.trim();if(!o||!n){toast('Vul beide e-mailadressen in');return}
   try{await sb('/rest/v1/rpc/admin_change_email',{p_old:o,p_new:n});$('chm-old').value=$('chm-new').value='';toast('Gewijzigd. Die persoon logt voortaan in met '+n)}catch(e){adminErr(e)}},
  logout:()=>{closeSheet();S.auth=null;mfaAsked=false;S.admin=false;S.kantine=false;school=null;save();toast('Uitgelogd');render()},
