@@ -193,8 +193,31 @@ async function passLogin(m,p){
  }catch(e){toast(/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':/at least 6|weak/i.test(e.message)?'Kies een wachtwoord van minstens 6 tekens':e.message);return false}
 }
 const PWFIELD = id => `<input id="${id}" type="password" minlength="6" autocomplete="current-password" placeholder="Wachtwoord (minstens 6 tekens)">`;
+// Wachtwoord vergeten: Supabase mailt een link naar de webversie; daar kies je een nieuw wachtwoord.
+async function forgotPw(){
+ const m=($('login-mail')||{}).value?.trim();if(!m||!/^\S+@\S+\.\S+$/.test(m)){toast('Vul eerst je e-mailadres in');return}
+ try{await sb('/auth/v1/recover?redirect_to='+encodeURIComponent(PAGES),{email:m});
+  sheet(`<div class="stack"><h2>Check je mail</h2><p class="muted">Als er een account is met <b>${esc(m)}</b>, krijg je een mail met een link. Kijk ook in je spam. Open de link, kies een nieuw wachtwoord en log daarna hier opnieuw in.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
+ catch(e){toast(/rate|limit|seconds/i.test(e.message)?'Even wachten: je kunt niet zo vaak achter elkaar een mail aanvragen':/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':e.message)}
+}
+let recoverAt=null;
+function checkRecovery(){
+ const h=new URLSearchParams(location.hash.slice(1));
+ if(h.get('type')!=='recovery'&&!h.get('error_code'))return;
+ try{history.replaceState(null,'',location.pathname)}catch(e){}
+ if(h.get('error_code')){toast('Deze link werkt niet meer. Vraag een nieuwe aan.');return}
+ recoverAt=h.get('access_token');
+ sheet(`<div class="stack"><h2>Nieuw wachtwoord</h2><form id="newpw" class="stack">${PWFIELD('new-pw').replace('current-password','new-password').replace('>',' required>')}<button class="btn sun full">Opslaan</button></form></div>`);
+ $('newpw').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;
+  try{const r=await fetch(SB+'/auth/v1/user',{method:'PUT',headers:{apikey:SBK,Authorization:'Bearer '+recoverAt,'Content-Type':'application/json'},body:JSON.stringify({password:$('new-pw').value})}),j=await r.json().catch(()=>null);
+   if(!r.ok)throw new Error((j&&(j.msg||j.message||j.error_description))||('Fout '+r.status));
+   sheet(`<div class="stack"><h2>Wachtwoord aangepast</h2><p class="muted">Log nu in de app in met je e-mail en je nieuwe wachtwoord.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
+  catch(err){b.disabled=false;toast(/at least 6|weak/i.test(err.message)?'Kies een wachtwoord van minstens 6 tekens':/same|different/i.test(err.message)?'Kies een ander wachtwoord dan je oude':/expired|invalid|jwt/i.test(err.message)?'Deze link is verlopen. Vraag een nieuwe aan.':err.message)}});
+}
 function loginSheet(){sheet(`<div class="stack"><h2>Inloggen met e-mail</h2><p class="muted">Nog geen account? Vul een nieuw wachtwoord in, dan maken we het meteen aan. Daarna tellen je pauzes mee in het schoolklassement.</p>
  <form id="loginform" class="stack"><input id="login-mail" type="email" inputmode="email" autocomplete="email" placeholder="jouw@school.nl" required>${PWFIELD('login-pw').replace('>',' required>')}<button class="btn sun full">Inloggen</button></form>
+ <button class="btn ghost full" data-act="forgot">Wachtwoord vergeten?</button>
+ <p class="tiny muted">E-mail vergeten? Vraag het aan een docent of admin.</p>
  <p class="tiny muted">Naar de server gaan alleen je naam, e-mail en de start- en eindtijd van je pauzes.</p></div>`)}
 // update-knop zoekt alleen; installeren pas na "Updaten". De APK kan het nieuwe bestand al hebben ('zelfde'), dan is herladen genoeg.
 const newer = (a,b) => { const x=a.split('.').map(Number), y=b.split('.').map(Number); for(let i=0;i<Math.max(x.length,y.length);i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0) } return false };
@@ -236,7 +259,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '5.3';
+const VERSION = '5.4';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
@@ -657,6 +680,7 @@ const ACT={
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
  // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
  login:()=>loginSheet(),
+ forgot:()=>forgotPw(),
  logout:()=>{S.auth=null;S.admin=false;S.kantine=false;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>findUpdate(),
@@ -678,7 +702,7 @@ if(!S.active&&S.profile)setTimeout(()=>findUpdate(true),1500);
 /* zelfcheck van de offline codes */
 console.assert(parseVoucher(newVoucherCode(0))===REWARDS[0]&&!parseVoucher('0AAAAAA'),'vouchercode');
 console.assert(validSquad(newSquadCode())&&!validSquad('123456'.replace(/./g,'0')+'x'),'squadcode');
-save();render();checkHash();
+save();render();checkHash();checkRecovery();
 }
 </script>
 </body>
