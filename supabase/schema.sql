@@ -282,3 +282,35 @@ revoke execute on function public.admin_handle_email_request(bigint, boolean) fr
 grant execute on function public.request_email_change(text) to authenticated;
 grant execute on function public.admin_email_requests() to authenticated;
 grant execute on function public.admin_handle_email_request(bigint, boolean) to authenticated;
+
+-- E-mailaanvraag met reden (de app controleert vooraf ook het wachtwoord).
+alter table public.email_requests add column if not exists reason text;
+drop function if exists public.request_email_change(text);
+create or replace function public.request_email_change(p_new text, p_reason text) returns text
+language plpgsql security definer set search_path = public, auth as $$
+declare nw text := lower(trim(p_new)); oud text; rd text := left(trim(coalesce(p_reason, '')), 200);
+begin
+  if auth.uid() is null then raise exception 'Log eerst in'; end if;
+  if nw !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Ongeldig e-mailadres'; end if;
+  if char_length(rd) < 5 then raise exception 'Vul een reden in'; end if;
+  select email into oud from auth.users where id = auth.uid();
+  if lower(oud) = nw then raise exception 'Dit is al je e-mailadres'; end if;
+  if exists (select 1 from auth.users where lower(email) = nw) then raise exception 'Dit e-mailadres heeft al een account'; end if;
+  update public.email_requests set status = 'vervangen' where user_id = auth.uid() and status = 'open';
+  insert into public.email_requests(user_id, old_email, new_email, reason) values (auth.uid(), oud, nw, rd);
+  return 'ok';
+end $$;
+drop function if exists public.admin_email_requests();
+create function public.admin_email_requests()
+returns table(id bigint, name text, old_email text, new_email text, reason text, created_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(public.my_role(), '') <> 'admin' then raise exception 'Alleen voor admins met 2FA'; end if;
+  return query select r.id, p.name, r.old_email, r.new_email, r.reason, r.created_at
+    from public.email_requests r left join public.profiles p on p.id = r.user_id
+    where r.status = 'open' order by r.created_at;
+end $$;
+revoke execute on function public.request_email_change(text, text) from public, anon;
+revoke execute on function public.admin_email_requests() from public, anon;
+grant execute on function public.request_email_change(text, text) to authenticated;
+grant execute on function public.admin_email_requests() to authenticated;

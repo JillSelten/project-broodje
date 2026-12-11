@@ -310,7 +310,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '5.8';
+const VERSION = '5.9';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
@@ -362,6 +362,7 @@ const icon = (n,cls='') => `<svg class="${cls}" aria-hidden="true"><use href="#i
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
 function sheet(html){$('sheet').innerHTML=html;$('scrim').classList.add('on');bindSquadForms();
+ const mf=$('mrform');if(mf)mf.addEventListener('submit',e=>{e.preventDefault();ACT.mailreq2()});
  const lf=$('loginform');if(lf)lf.addEventListener('submit',async e=>{e.preventDefault();const b=lf.querySelector('button');b.disabled=true;if(await passLogin($('login-mail').value.trim(),$('login-pw').value))closeSheet();else b.disabled=false})}
 function closeSheet(){$('scrim').classList.remove('on')}
 
@@ -735,11 +736,16 @@ const ACT={
  forgot:()=>forgotPw(),
  resend:a=>sb('/auth/v1/resend',{type:'signup',email:a}).then(()=>toast('Nieuwe code verstuurd'),e=>toast(/rate|limit|seconds/i.test(e.message)?'Even wachten voor je een nieuwe code vraagt':e.message)),
  mfa:()=>mfaEnroll(false),
- mailreq:()=>sheet(`<div class="stack"><h2>Nieuw e-mailadres aanvragen</h2><p class="muted">Nu: <b>${esc(S.auth.email)}</b>. Een admin controleert je aanvraag en zet het om. Je wachtwoord, punten en klassement blijven.</p><input id="mr-new" type="email" inputmode="email" placeholder="Nieuw e-mailadres"><button class="btn sun full" data-act="mailreq2">Aanvragen</button><button class="btn ghost full" data-act="close">Annuleren</button></div>`),
- mailreq2:async()=>{const n=$('mr-new').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(n)){toast('Vul een geldig e-mailadres in');return}
-  try{await sb('/rest/v1/rpc/request_email_change',{p_new:n});closeSheet();toast('Aangevraagd. Een admin keurt het goed.')}catch(e){toast(e.message)}},
+ mailreq:()=>sheet(`<form id="mrform" class="stack"><h2>Nieuw e-mailadres aanvragen</h2><p class="muted">Nu: <b>${esc(S.auth.email)}</b>. Een admin controleert je aanvraag. Wachtwoord, punten en klassement blijven.</p><label class="stack"><b>Nieuw e-mailadres</b><input id="mr-new" type="email" inputmode="email" autocomplete="off" required></label><label class="stack"><b>Nieuw e-mailadres nog een keer</b><input id="mr-new2" type="email" inputmode="email" autocomplete="off" required></label><label class="stack"><b>Reden</b><input id="mr-why" maxlength="200" placeholder="Bijv. nieuwe schoolmail" required></label><label class="stack"><b>Je huidige wachtwoord</b><input id="mr-pw" type="password" autocomplete="current-password" required></label><button class="btn sun full">Aanvraag versturen</button><button type="button" class="btn ghost full" data-act="close">Annuleren</button></form>`),
+ mailreq2:async()=>{const n=$('mr-new').value.trim(),why=$('mr-why').value.trim(),pw=$('mr-pw').value;
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(n)){toast('Vul een geldig e-mailadres in');return}
+  if(n.toLowerCase()!==$('mr-new2').value.trim().toLowerCase()){toast('De twee e-mailadressen zijn niet gelijk');return}
+  if(why.length<5){toast('Vul een reden in');return}
+  // wachtwoordcheck: zo kan iemand met jouw ontgrendelde telefoon niet zomaar je e-mail laten wijzigen
+  try{await sb('/auth/v1/token?grant_type=password',{email:S.auth.email,password:pw})}catch(e){toast('Wachtwoord klopt niet');return}
+  try{await sb('/rest/v1/rpc/request_email_change',{p_new:n,p_reason:why});closeSheet();toast('Aangevraagd. Een admin keurt het goed.')}catch(e){toast(e.message)}},
  mailreqs:async()=>{let l;try{l=await sb('/rest/v1/rpc/admin_email_requests',{})}catch(e){toast(e.message);return}
-  sheet(`<div class="stack"><h2>E-mailaanvragen</h2>${l.length?l.map(r=>`<div class="card stack"><b>${esc(r.name||'(geen naam)')}</b><span class="small">Oud: ${esc(r.old_email)}<br>Nieuw: <b>${esc(r.new_email)}</b><br>${new Date(r.created_at).toLocaleString('nl-NL')}</span><p class="small muted">Check: ken je deze persoon en klopt het nieuwe adres? Vraag het na als je twijfelt.</p><div class="row"><button class="btn sun" data-act="mailok" data-arg="${r.id}">Goedkeuren</button><button class="btn ghost" data-act="mailno" data-arg="${r.id}">Afwijzen</button></div></div>`).join(''):'<p class="muted">Geen open aanvragen.</p>'}<button class="btn ghost full" data-act="close">Sluiten</button></div>`)},
+  sheet(`<div class="stack"><h2>E-mailaanvragen</h2>${l.length?l.map(r=>`<div class="card stack"><b>${esc(r.name||'(geen naam)')}</b><span class="small">Oud: ${esc(r.old_email)}<br>Nieuw: <b>${esc(r.new_email)}</b><br>Reden: ${esc(r.reason||"-")}<br>${new Date(r.created_at).toLocaleString('nl-NL')}</span><p class="small muted">Check: ken je deze persoon en klopt het nieuwe adres? Vraag het na als je twijfelt.</p><div class="row"><button class="btn sun" data-act="mailok" data-arg="${r.id}">Goedkeuren</button><button class="btn ghost" data-act="mailno" data-arg="${r.id}">Afwijzen</button></div></div>`).join(''):'<p class="muted">Geen open aanvragen.</p>'}<button class="btn ghost full" data-act="close">Sluiten</button></div>`)},
  mailok:async a=>{try{await sb('/rest/v1/rpc/admin_handle_email_request',{p_id:+a,p_ok:true});toast('Goedgekeurd: e-mailadres is gewijzigd');ACT.mailreqs()}catch(e){toast(e.message)}},
  mailno:async a=>{try{await sb('/rest/v1/rpc/admin_handle_email_request',{p_id:+a,p_ok:false});toast('Afgewezen');ACT.mailreqs()}catch(e){toast(e.message)}},
  chmail:async()=>{const o=$('chm-old').value.trim(),n=$('chm-new').value.trim();if(!o||!n){toast('Vul beide e-mailadressen in');return}
