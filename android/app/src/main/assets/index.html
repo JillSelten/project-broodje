@@ -233,7 +233,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '4.0';
+const VERSION = '4.1';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -427,9 +427,9 @@ function squadSheet(){
  if(!q) return sheet(`<div class="stack"><h2>Squad Mode</h2><p class="muted">Samen pauze houden? Je spaart samen tijd: na 3,5 uur samen pauzeren krijg je een voucher voor gratis drinken. Gespaard: <b>${S.squadMins||0} van ${SQUAD_DRINK_MIN} min</b>. Eén persoon start de squad, de rest doet mee met de code.</p>
  <button class="btn sun full" data-act="sqhost">Ik start een squad</button>
  <form id="sqjoin" class="stack"><label class="stack"><b>Of doe mee met een code</b><input id="sq-code" inputmode="numeric" maxlength="6" placeholder="6 cijfers" autocomplete="off"></label><button class="btn ghost full">Doe mee</button></form></div>`);
- if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<p class="small">Start daarna allemaal je pauze. De squad blijft 15 minuten klaarstaan.</p>${sqTag?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
+ if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> de starter moet deze code intypen. Anders doe je niet mee en telt je squadtijd niet.</p></div><p class="small">Start daarna allemaal je pauze. De squad blijft 15 minuten klaarstaan.</p>${sqTag?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
  sheet(`<div class="stack"><h2>Jouw squad</h2><p class="muted">Laat je vrienden deze code intypen:</p>${big(q.code)}
- <form id="sqconf" class="stack"><label class="stack"><b>Typ hun bevestigcode</b><input id="sq-conf" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"></label><button class="btn ghost full">Toevoegen</button></form>
+ ${q.members.length?"":`<div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> typ hieronder de bevestigcode van je vriend in. Zonder die code doet je vriend niet mee en telt de squadtijd niet.</p></div>`}<form id="sqconf" class="stack"><label class="stack"><b>Typ hun bevestigcode</b><input id="sq-conf" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"></label><button class="btn ghost full">Toevoegen</button></form>
  <p><b>${q.members.length}</b> ${q.members.length===1?'vriend doet':'vrienden doen'} mee${q.members.length?'':'. De tijd telt mee voor gratis drinken zodra er minstens één meedoet'}.</p>
  ${sqTag&&q.members.length?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad stoppen</button></div>`);
 }
