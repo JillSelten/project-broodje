@@ -222,3 +222,63 @@ begin
 end $$;
 revoke execute on function public.admin_change_email(text, text) from public, anon;
 grant execute on function public.admin_change_email(text, text) to authenticated;
+
+-- E-mailaanvragen: een ingelogde leerling vraagt een nieuw adres aan; een admin (met 2FA) keurt goed of af.
+-- Check: alleen wie met wachtwoord is ingelogd kan voor zijn eigen account aanvragen; admin ziet naam + oud + nieuw adres.
+create table if not exists public.email_requests (
+  id bigserial primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  old_email text not null,
+  new_email text not null,
+  created_at timestamptz not null default now(),
+  status text not null default 'open'
+);
+alter table public.email_requests enable row level security; -- geen policies: alleen via de functies hieronder
+
+create or replace function public.request_email_change(p_new text) returns text
+language plpgsql security definer set search_path = public, auth as $$
+declare nw text := lower(trim(p_new)); oud text;
+begin
+  if auth.uid() is null then raise exception 'Log eerst in'; end if;
+  if nw !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Ongeldig e-mailadres'; end if;
+  select email into oud from auth.users where id = auth.uid();
+  if lower(oud) = nw then raise exception 'Dit is al je e-mailadres'; end if;
+  if exists (select 1 from auth.users where lower(email) = nw) then raise exception 'Dit e-mailadres heeft al een account'; end if;
+  update public.email_requests set status = 'vervangen' where user_id = auth.uid() and status = 'open';
+  insert into public.email_requests(user_id, old_email, new_email) values (auth.uid(), oud, nw);
+  return 'ok';
+end $$;
+
+create or replace function public.admin_email_requests()
+returns table(id bigint, name text, old_email text, new_email text, created_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(public.my_role(), '') <> 'admin' then raise exception 'Alleen voor admins met 2FA'; end if;
+  return query select r.id, p.name, r.old_email, r.new_email, r.created_at
+    from public.email_requests r left join public.profiles p on p.id = r.user_id
+    where r.status = 'open' order by r.created_at;
+end $$;
+
+create or replace function public.admin_handle_email_request(p_id bigint, p_ok boolean) returns text
+language plpgsql security definer set search_path = public, auth as $$
+declare r public.email_requests;
+begin
+  if coalesce(public.my_role(), '') <> 'admin' then raise exception 'Alleen voor admins met 2FA'; end if;
+  select * into r from public.email_requests where id = p_id and status = 'open';
+  if r.id is null then raise exception 'Aanvraag niet gevonden of al afgehandeld'; end if;
+  if p_ok then
+    -- het account moet nog het oude adres hebben, anders is er intussen iets veranderd
+    if not exists (select 1 from auth.users where id = r.user_id and lower(email) = lower(r.old_email)) then
+      raise exception 'Het account heeft intussen een ander e-mailadres'; end if;
+    perform public.admin_change_email(r.old_email, r.new_email);
+  end if;
+  update public.email_requests set status = case when p_ok then 'goedgekeurd' else 'afgewezen' end where id = p_id;
+  return 'ok';
+end $$;
+
+revoke execute on function public.request_email_change(text) from public, anon;
+revoke execute on function public.admin_email_requests() from public, anon;
+revoke execute on function public.admin_handle_email_request(bigint, boolean) from public, anon;
+grant execute on function public.request_email_change(text) to authenticated;
+grant execute on function public.admin_email_requests() to authenticated;
+grant execute on function public.admin_handle_email_request(bigint, boolean) to authenticated;
