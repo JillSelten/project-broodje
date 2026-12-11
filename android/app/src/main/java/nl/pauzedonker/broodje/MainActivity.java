@@ -2,7 +2,10 @@ package nl.pauzedonker.broodje;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import java.io.OutputStream;
 import android.net.Uri;
 import android.nfc.NdefMessage;
 import android.nfc.NdefRecord;
@@ -118,6 +121,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (INSTALL.equals(intent.getAction())) { installResult(intent); return; }
         handle(intent);
     }
 
@@ -126,6 +130,46 @@ public class MainActivity extends Activity {
         if (data == null) return;
         if (data.startsWith("pauzepraat://login")) js("window.broodjeLogin&&broodjeLogin(" + org.json.JSONObject.quote(data) + ")");
         else { String id = match(data); if (id != null) send(id); }
+    }
+
+    private static final String INSTALL = "nl.pauzedonker.broodje.INSTALL";
+    private static final String APK_URL = "https://github.com/JillSelten/project-broodje/releases/latest/download/PauzePraat.apk";
+
+    /** Nieuwste APK downloaden in een installatiesessie; Android vraagt daarna zelf "Installeren?". */
+    private void installApk() {
+        new Thread(() -> {
+            try {
+                PackageInstaller pi = getPackageManager().getPackageInstaller();
+                int id = pi.createSession(new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+                try (PackageInstaller.Session ses = pi.openSession(id)) {
+                    HttpURLConnection c = (HttpURLConnection) new URL(APK_URL).openConnection();
+                    c.setInstanceFollowRedirects(true);
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(30000);
+                    if (c.getResponseCode() != 200) throw new IOException("http " + c.getResponseCode());
+                    try (InputStream in = c.getInputStream(); OutputStream out = ses.openWrite("app.apk", 0, -1)) {
+                        byte[] buf = new byte[65536];
+                        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                        ses.fsync(out);
+                    }
+                    Intent back = new Intent(this, MainActivity.class).setAction(INSTALL);
+                    PendingIntent p = PendingIntent.getActivity(this, 7, back, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+                    ses.commit(p.getIntentSender());
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> js("window.apkDone&&apkDone('fout')"));
+            }
+        }).start();
+    }
+
+    /** Antwoord van Android op de installatiesessie. */
+    private void installResult(Intent i) {
+        int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (ask != null) { startActivity(ask); return; }
+        }
+        if (st != PackageInstaller.STATUS_SUCCESS) js("window.apkDone&&apkDone('" + (st == PackageInstaller.STATUS_FAILURE_ABORTED ? "stop" : "fout") + "')");
     }
 
     private void js(String code) {
@@ -176,6 +220,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean hasNfc() { return nfc != null && nfc.isEnabled(); }
         /** Staat de telefoon in donkere modus? De WebView geeft dat zelf niet door (app-thema is licht). */
         @JavascriptInterface public boolean isDark() { return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES; }
+        /** versionCode van deze APK, zodat de web-app weet of er een nieuwere app is. */
+        @JavascriptInterface public int apkVersion() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }
+        }
+        @JavascriptInterface public void installApk() { MainActivity.this.installApk(); }
         /** Na "Updaten" in de app: ophalen en de nieuwe versie laden. */
         @JavascriptInterface public void update() {
             new Thread(() -> {

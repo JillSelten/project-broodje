@@ -204,10 +204,13 @@ async function findUpdate(quiet){
  try{
   const html=await (await fetch(PAGES+'index.html?t='+Date.now(),{cache:'no-store'})).text(), v=(html.match(/const VERSION = '([\d.]+)'/)||[])[1];
   if(!v) throw 0;
+  const apk=+((html.match(/const APK = (\d+)/)||[])[1]||0), mine=NATIVE?(NATIVE.apkVersion?NATIVE.apkVersion():7):apk;
+  if(apk>mine){sheet(NATIVE.installApk?`<div class="stack"><h2>Nieuwe app-versie</h2><p class="muted">Er is een nieuwe versie van de app zelf. De app downloadt hem en Android vraagt daarna of je wilt installeren. Je punten blijven bewaard.</p><button class="btn sun full" data-act="apk">App bijwerken</button><button class="btn ghost full" data-act="close">Later</button></div>`:`<div class="stack"><h2>Nieuwe app-versie</h2><p class="muted">Deze versie van de app kan zichzelf nog niet bijwerken. Download de nieuwe app één keer van GitHub en installeer hem over de oude heen. Daarna gaat dit vanzelf.</p><p class="small"><b>${APK_PAGE}</b></p><button class="btn sun full" data-act="copy" data-arg="${APK_PAGE}">Kopieer link</button><button class="btn ghost full" data-act="close">Later</button></div>`);return}
   if(!newer(v,VERSION)){if(!quiet)toast('Je hebt de nieuwste versie ('+VERSION+')');return}
   sheet(`<div class="stack"><h2>Versie ${esc(v)} is er</h2><p class="muted">Je hebt nu versie ${VERSION}. Je punten en vouchers blijven bewaard.</p><button class="btn sun full" data-act="upd2">Updaten</button><button class="btn ghost full" data-act="close">Later</button></div>`);
  }catch(e){if(!quiet)toast('Kon niet zoeken. Heb je internet?')}
 }
+window.apkDone = r => toast(r==='stop'?'Installatie geannuleerd':'App bijwerken lukte niet. Heb je internet?');
 window.updateDone = r => r==='fout'?toast('Updaten lukte niet. Heb je internet?'):location.reload();
 const CAP = 30, MINMIN = 2, SQUAD_DRINK_MIN = 210; // 3,5 uur samen = gratis drinken
 const PAUSES = [['10:30','10:45'],['12:45','13:15']];
@@ -233,7 +236,9 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '5.1';
+const VERSION = '5.2';
+const APK = 9; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
+const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -655,6 +660,7 @@ const ACT={
  logout:()=>{S.auth=null;S.admin=false;S.kantine=false;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>findUpdate(),
+ apk:()=>{closeSheet();toast('App downloaden…');NATIVE.installApk()},
  upd2:()=>{closeSheet();toast('Updaten…');if(NATIVE&&NATIVE.update)NATIVE.update();else location.replace(location.pathname+'?v='+Date.now())}
 };
 document.addEventListener('click',e=>{
