@@ -49,8 +49,8 @@ main{overflow-y:auto;overflow-x:hidden;padding-bottom:24px}
 /* hero */
 .hero{position:relative;height:330px;overflow:hidden;background:linear-gradient(var(--sky),color-mix(in srgb,var(--sky) 60%,#fff))}
 .hero>svg{position:absolute;inset:0;width:100%;height:100%}
-.hello{position:absolute;left:18px;right:18px;top:16px;display:flex;justify-content:space-between;align-items:flex-start;color:#0d2a3a}
-.hello h1{font-size:28px;color:#0d2a3a}
+.hello{position:absolute;left:18px;right:18px;top:16px;display:flex;justify-content:space-between;align-items:flex-start;color:light-dark(#0d2a3a,#eef4f8)}
+.hello h1{font-size:28px;color:light-dark(#0d2a3a,#eef4f8)}
 .pts{background:#fff;color:#13212b;border-radius:999px;padding:6px 14px;font-weight:800;white-space:nowrap}
 .sunbtn{position:absolute;left:50%;top:78px;transform:translateX(-50%);width:176px;height:176px;border-radius:50%;border:0;background:radial-gradient(circle at 38% 34%,#ffe08a,var(--sun) 60%,#f5a623);color:#3a2600;display:grid;place-content:center;justify-items:center;gap:2px;box-shadow:0 0 0 14px rgba(255,201,60,.28),0 0 0 30px rgba(255,201,60,.14);font-family:"Baloo 2";font-weight:800;font-size:21px;line-height:1.05;text-align:center}
 .sunbtn svg{width:46px;height:46px}
@@ -233,7 +233,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '4.7';
+const VERSION = '4.8';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -533,6 +533,7 @@ V.me=()=>{
  return `<div class="pad stack"><div class="row"><span class="num" style="width:64px;height:64px;border-radius:50%;background:var(--sun);color:#3a2600;display:grid;place-items:center;font-size:30px">${esc(S.profile.nick[0]||'?')}</span><div><h1>${esc(S.profile.nick)}</h1><p class="muted">Versie ${VERSION}</p></div></div>
  ${S.auth?`<div class="card row"><span class="grow small">Ingelogd als <b>${esc(S.auth.email)}</b>${S.admin?"<br><b>Admin:</b> je kunt ook buiten de pauzetijden testen":""}</span><button class="btn sm ghost" data-act="logout">Uitloggen</button></div>`:`<button class="btn sun full" data-act="login">Inloggen met e-mail</button>`}
  <button class="btn ghost full" data-act="upd">Zoek naar update</button>
+ <div class="card row"><b class="grow">Weergave</b>${[["auto","Auto"],["light","Licht"],["dark","Donker"]].map(([k,t])=>`<button class="btn sm ${(S.theme||"auto")===k?"sun":"ghost"}" data-act="theme" data-arg="${k}">${t}</button>`).join("")}</div>
  <div class="card row"><div class="grow"><p class="muted small">Offline totaal</p><p class="num" style="font-size:26px">${tot} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:26px">${S.sessions.filter(s=>s.mins).length}</p></div><div class="grow"><p class="muted small">Broodjes</p><p class="num" style="font-size:26px">${red}</p></div></div>
  <div class="badges">${B.map(([n,on])=>`<div class="badge ${on?'on':''}"><span>${icon(on?'check':'nfc','')}</span>${n}</div>`).join('')}</div>
  <h3>Geschiedenis</h3>${S.ledger.length?`<div class="lines">${S.ledger.slice(-8).reverse().map(l=>`<div><span class="small">${esc(l.why)}<br><span class="muted tiny">${new Date(l.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})} ${hm(l.t)}</span></span><b>${l.pts>0?'+':''}${fmt(l.pts)}</b></div>`).join('')}</div>`:'<p class="muted">Nog niets. Start je eerste pauze!</p>'}
@@ -558,6 +559,7 @@ V.tags=()=>!S.admin?V.me():`<div class="pad stack"><button class="btn ghost sm" 
  <p class="tiny muted">Voor de echte schoolversie: gebruik NTAG 424 DNA-stickers. Die maken bij elke tik een nieuwe, ondertekende link, zodat niemand een sticker kan namaken.</p></div>`;
 
 function render(){
+ document.documentElement.dataset.theme=S.theme||"auto";
  const main=$('main');
  main.innerHTML=(V[view]||V.home)();
  const tabsOff=['onboard','active'].includes(view);
@@ -642,6 +644,7 @@ const ACT={
  // navigator.clipboard ontbreekt soms in de Android-app; dan via een verborgen tekstvak kopiëren
   admpts:()=>{if(!S.admin)return;let n=Math.round(parseFloat($('adm-pts').value)*100)/100;if(n<0)n=Math.max(n,-balance());if(!n){toast('Vul een aantal in');return}addPts(n,'Admin: testpunten');save();toast((n>0?'+':'')+fmt(n)+' punten');render()},
  scan:()=>{scanning?(stopScan(),render()):startScan()},
+ theme:a=>{S.theme=a;save();render()},
  copy:a=>{const old=()=>{const t=document.createElement('textarea');t.value=a;document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Link gekopieerd':'Kopiëren lukte niet, typ de link over')};navigator.clipboard?navigator.clipboard.writeText(a).then(()=>toast('Link gekopieerd'),old):old()},
  admreset:()=>sheet(`<div class="stack"><h2>Testdata resetten?</h2><p class="muted">Punten, pauzes, challenges, vouchers en squadtijd op deze telefoon gaan terug naar het begin (50 welkomstpunten). Je naam en login blijven.</p><button class="btn coral full" data-act="admreset2">Ja, resetten</button><button class="btn ghost full" data-act="close">Annuleren</button></div>`),
  admreset2:()=>{if(!S.admin)return;Object.assign(S,{ledger:[],sessions:[],vouchers:[],chDone:{},active:null,sq:null,squadMins:0,praat:null});addPts(50,'Welkomstbonus');save();closeSheet();view='home';toast('Testdata gereset');render()},
