@@ -160,22 +160,68 @@ async function useRefresh(rt){
  const j=await r.json();setAuth(j.access_token,j.refresh_token,j.expires_in);
 }
 const PAGES='https://jillselten.github.io/project-broodje/';
-async function sb(path,body,extra){
+async function sb(path,body,extra,method='POST'){
  if(S.auth&&Date.now()>S.auth.exp-60000){
   try{await useRefresh(S.auth.rt)}catch(e){if(e.dead){S.auth=null;save()}throw new Error('Log opnieuw in')}
  }
  const h={apikey:SBK,'Content-Type':'application/json',...extra};if(S.auth)h.Authorization='Bearer '+S.auth.at;
- const r=await fetch(SB+path,{method:'POST',headers:h,body:JSON.stringify(body||{})}),t=await r.text(),j=t?JSON.parse(t):null;
+ const r=await fetch(SB+path,{method,headers:h,body:method==='GET'?undefined:JSON.stringify(body||{})}),t=await r.text(),j=t?JSON.parse(t):null;
  if(!r.ok)throw new Error((j&&(j.msg||j.message||j.error_description))||('Fout '+r.status));
  return j;
 }
 // admin staat op de server (tabel admins); alleen voor testen buiten de pauzetijden
-const checkAdmin = () => S.auth&&sb('/rest/v1/rpc/my_role').then(r=>{const a=r==='admin',k=a||r==='kantine';if(S.admin!==a||S.kantine!==k){S.admin=a;S.kantine=k;save();render()}}).catch(()=>{});
+// admin/kantine zonder 2FA-sessie krijgt 'admin_mfa'/'kantine_mfa': eerst 2FA instellen of de code invullen
+let mfaAsked=false;
+const checkAdmin = () => S.auth&&sb('/rest/v1/rpc/my_role').then(r=>{if(r&&/_mfa$/.test(r)&&!mfaAsked){mfaAsked=true;mfaNeeded()}const a=r==='admin',k=a||r==='kantine';if(S.admin!==a||S.kantine!==k){S.admin=a;S.kantine=k;save();render()}}).catch(()=>{});
 const syncProfile = () => S.auth&&S.profile&&sb('/rest/v1/profiles?on_conflict=id',{id:S.auth.id,name:S.profile.nick},{Prefer:'resolution=merge-duplicates'}).catch(()=>{});
 async function loadSchool(period){
  school={period,rows:null};render();
  try{school={period,rows:await sb('/rest/v1/rpc/leaderboard',{p_period:period})}}catch(e){school={period,err:e.message}}
  if(view==='rank')render();
+}
+const MAILFROM = '<b>De mail komt van Supabase Auth</b> (noreply@mail.app.supabase.io). Kijk ook in je spam; het kan een paar minuten duren.';
+const totpOf = u => (u&&u.factors||[]).find(f=>f.factor_type==='totp'&&f.status==='verified');
+const aal = () => {try{return JSON.parse(atob(S.auth.at.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).aal}catch(e){return 'aal1'}};
+// Na wachtwoord, mailcode of 2FA-code. Heeft het account 2FA, dan eerst nog de 2FA-code.
+// shortcut: voor leerlingen met 2FA controleert alleen de app de code (server eist 2FA alleen voor admin/kantine); server-RLS op aal2 als dat nodig wordt.
+function afterLogin(j){
+ setAuth(j.access_token,j.refresh_token,j.expires_in);
+ const f=totpOf(j.user);if(f&&aal()!=='aal2'){setTimeout(()=>mfaCodeSheet(f.id),0);return}
+ syncProfile();checkAdmin();syncSquad();school=null;toast('Ingelogd als '+S.auth.email);render();
+}
+function signupCodeSheet(m){
+ sheet(`<div class="stack"><h2>Bevestig je e-mail</h2><p class="muted">We hebben een code van 6 cijfers gestuurd naar <b>${esc(m)}</b>. ${MAILFROM}</p>
+ <form id="sucode" class="stack"><input id="su-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required><button class="btn sun full">Bevestigen</button></form>
+ <button class="btn ghost full" data-act="resend" data-arg="${esc(m)}">Stuur de code opnieuw</button></div>`);
+ $('sucode').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;
+  try{const j=await sb('/auth/v1/verify',{type:'signup',email:m,token:$('su-code').value.trim()});closeSheet();afterLogin(j)}
+  catch(err){b.disabled=false;toast(/expired|invalid|token/i.test(err.message)?'Code klopt niet of is verlopen':err.message)}});
+}
+function mfaCodeSheet(fid){
+ sheet(`<div class="stack"><h2>2FA-code</h2><p class="muted">Open je authenticator-app en typ de 6 cijfers bij PauzePraat.</p>
+ <form id="mfaform" class="stack"><input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required><button class="btn sun full">Bevestigen</button></form>
+ <button class="btn ghost full" data-act="logout">Annuleren en uitloggen</button></div>`);
+ $('mfaform').addEventListener('submit',e=>{e.preventDefault();mfaVerify(fid,$('mfa-code').value.trim(),e.target.querySelector('button'))});
+}
+async function mfaVerify(fid,code,b,done){
+ b.disabled=true;
+ try{const c=await sb(`/auth/v1/factors/${fid}/challenge`,{}),j=await sb(`/auth/v1/factors/${fid}/verify`,{challenge_id:c.id,code});closeSheet();afterLogin(j);if(done)toast(done)}
+ catch(e){b.disabled=false;toast(/invalid|code|expired/i.test(e.message)?'Code klopt niet. Typ de nieuwste code uit de app.':e.message)}
+}
+async function mfaNeeded(){try{const f=totpOf(await sb('/auth/v1/user',null,null,'GET'));f?mfaCodeSheet(f.id):mfaEnroll(true)}catch(e){}}
+async function mfaEnroll(forced){
+ try{
+  if(!forced&&totpOf(await sb('/auth/v1/user',null,null,'GET'))){toast('2FA staat al aan');return}
+  const f=await sb('/auth/v1/factors',{factor_type:'totp',friendly_name:'PauzePraat '+Date.now()});
+  sheet(`<div class="stack"><h2>2FA instellen</h2>${forced?'<p><b>Je bent admin of kantine.</b> Daarvoor is 2FA verplicht.</p>':''}
+  <ol class="small"><li>Installeer een authenticator-app, bijvoorbeeld Google Authenticator of Microsoft Authenticator.</li><li>Kies daar <b>Account toevoegen → Sleutel invoeren</b>, naam PauzePraat, en plak deze sleutel (tijdgebaseerd):</li></ol>
+  <p class="num" style="word-break:break-all;font-size:15px">${esc(f.totp.secret)}</p><button class="btn ghost full" data-act="copy" data-arg="${esc(f.totp.secret)}">Kopieer sleutel</button>
+  <p class="tiny muted">Of scan deze QR-code met een ander toestel:</p><img id="mfa-qr" alt="QR-code voor 2FA" style="width:170px;height:170px;background:#fff;border-radius:12px;margin:0 auto;display:block">
+  <form id="mfaform" class="stack"><b>Typ de 6 cijfers die de app nu toont</b><input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required><button class="btn sun full">2FA aanzetten</button></form>
+  <button class="btn ghost full" data-act="${forced?'logout':'close'}">${forced?'Annuleren en uitloggen':'Later'}</button></div>`);
+  $('mfa-qr').src=f.totp.qr_code;
+  $('mfaform').addEventListener('submit',e=>{e.preventDefault();mfaVerify(f.id,$('mfa-code').value.trim(),e.target.querySelector('button'),'2FA staat aan')});
+ }catch(e){toast(/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':e.message)}
 }
 // Inloggen; bestaat het account nog niet, dan wordt het gemaakt. Supabase bewaart het wachtwoord (gehasht), de app niet.
 async function passLogin(m,p){
@@ -183,13 +229,14 @@ async function passLogin(m,p){
   let j;
   try{j=await sb('/auth/v1/token?grant_type=password',{email:m,password:p})}
   catch(e){
-   if(/not confirmed/i.test(e.message))throw new Error('Dit account is nog niet bevestigd');
+   // account bestaat maar is nog niet bevestigd: nieuwe code sturen en om de code vragen
+   if(/not confirmed/i.test(e.message)){sb('/auth/v1/resend',{type:'signup',email:m}).catch(()=>{});setTimeout(()=>signupCodeSheet(m),0);return true}
    if(!/invalid login/i.test(e.message))throw e;
    try{j=await sb('/auth/v1/signup',{email:m,password:p})}
    catch(e2){throw /already|registered|exists/i.test(e2.message)?new Error('Wachtwoord klopt niet'):e2}
-   if(!j||!j.access_token)throw new Error('Account gemaakt, maar de server wil eerst een bevestigingsmail');
+   if(!j||!j.access_token){setTimeout(()=>signupCodeSheet(m),0);return true} // bevestiging per mail staat aan
   }
-  setAuth(j.access_token,j.refresh_token,j.expires_in);syncProfile();checkAdmin();syncSquad();school=null;toast('Ingelogd als '+S.auth.email);render();return true;
+  afterLogin(j);return true;
  }catch(e){toast(/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':/at least 6|weak/i.test(e.message)?'Kies een wachtwoord van minstens 6 tekens':e.message);return false}
 }
 const PWFIELD = id => `<input id="${id}" type="password" minlength="6" autocomplete="current-password" placeholder="Wachtwoord (minstens 6 tekens)">`;
@@ -197,7 +244,7 @@ const PWFIELD = id => `<input id="${id}" type="password" minlength="6" autocompl
 async function forgotPw(){
  const m=($('login-mail')||{}).value?.trim();if(!m||!/^\S+@\S+\.\S+$/.test(m)){toast('Vul eerst je e-mailadres in');return}
  try{await sb('/auth/v1/recover?redirect_to='+encodeURIComponent(PAGES),{email:m});
-  sheet(`<div class="stack"><h2>Check je mail</h2><p class="muted">Als er een account is met <b>${esc(m)}</b>, krijg je een mail met een link. Kijk ook in je spam. Open de link, kies een nieuw wachtwoord en log daarna hier opnieuw in.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
+  sheet(`<div class="stack"><h2>Check je mail</h2><p class="muted">Als er een account is met <b>${esc(m)}</b>, krijg je een mail met een link. <b>De mail komt van Supabase Auth</b> (noreply@mail.app.supabase.io), met als onderwerp "Reset Your Password". Kijk ook in je spam; het kan een paar minuten duren. Open de link, kies een nieuw wachtwoord en log daarna hier opnieuw in.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
  catch(e){toast(/rate|limit|seconds/i.test(e.message)?'Even wachten: je kunt niet zo vaak achter elkaar een mail aanvragen':/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':e.message)}
 }
 let recoverAt=null;
@@ -223,6 +270,7 @@ function loginSheet(){sheet(`<div class="stack"><h2>Inloggen met e-mail</h2><p c
 const newer = (a,b) => { const x=a.split('.').map(Number), y=b.split('.').map(Number); for(let i=0;i<Math.max(x.length,y.length);i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0) } return false };
 console.assert(newer('1.10','1.9') && !newer('1.7','1.7') && !newer('1.6','1.7'), 'newer');
 async function findUpdate(quiet){
+ if(quiet&&$('scrim').classList.contains('on'))return; // niet over een open venster (bijv. 2FA) heen
  if(!quiet)toast('Zoeken naar update…');
  try{
   const html=await (await fetch(PAGES+'index.html?t='+Date.now(),{cache:'no-store'})).text(), v=(html.match(/const VERSION = '([\d.]+)'/)||[])[1];
@@ -259,7 +307,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '5.4';
+const VERSION = '5.6';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
@@ -565,6 +613,7 @@ V.me=()=>{
  <div class="badges">${B.map(([n,on])=>`<div class="badge ${on?'on':''}"><span>${icon(on?'check':'nfc','')}</span>${n}</div>`).join('')}</div>
  <h3>Geschiedenis</h3>${S.ledger.length?`<div class="lines">${S.ledger.slice(-8).reverse().map(l=>`<div><span class="small">${esc(l.why)}<br><span class="muted tiny">${new Date(l.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})} ${hm(l.t)}</span></span><b>${l.pts>0?'+':''}${fmt(l.pts)}</b></div>`).join('')}</div>`:'<p class="muted">Nog niets. Start je eerste pauze!</p>'}
  <h3>Instellingen</h3>
+ ${S.auth?`<button class="btn ghost full" data-act="mfa">Twee-factor (2FA) instellen</button>`:""}
  <div class="card row"><b class="grow">Weergave</b>${[["auto","Auto"],["light","Licht"],["dark","Donker"]].map(([k,t])=>`<button class="btn sm ${(S.theme||"auto")===k?"sun":"ghost"}" data-act="theme" data-arg="${k}">${t}</button>`).join("")}</div>
  <p class="small muted">Een pauze starten kan alleen tijdens de pauzetijden: ${PAUSES.map(p=>p.join("–")).join(" en ")}.</p>
  <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Zonder inloggen staat alles alleen op deze telefoon. Log je in, dan gaan je naam, e-mail en de start- en eindtijd van je pauzes naar de server (in de EU) voor het schoolklassement. Uitloggen kan altijd.</p></details>
@@ -681,7 +730,9 @@ const ACT={
  // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
  login:()=>loginSheet(),
  forgot:()=>forgotPw(),
- logout:()=>{S.auth=null;S.admin=false;S.kantine=false;school=null;save();toast('Uitgelogd');render()},
+ resend:a=>sb('/auth/v1/resend',{type:'signup',email:a}).then(()=>toast('Nieuwe code verstuurd'),e=>toast(/rate|limit|seconds/i.test(e.message)?'Even wachten voor je een nieuwe code vraagt':e.message)),
+ mfa:()=>mfaEnroll(false),
+ logout:()=>{closeSheet();S.auth=null;mfaAsked=false;S.admin=false;S.kantine=false;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>findUpdate(),
  apk:()=>{closeSheet();toast('App downloaden…');NATIVE.installApk()},

@@ -191,3 +191,15 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.leaderboard(text) from public, anon;
 grant execute on function public.leaderboard(text) to authenticated;
+
+-- 2FA: admin- en kantinerechten alleen met een 2FA-sessie (aal2). Zonder 2FA krijgt de app 'admin_mfa'/'kantine_mfa'
+-- terug en moet de gebruiker eerst 2FA instellen of de code invullen.
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select case when coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' then role else role || '_mfa' end
+  from admins where lower(email) = lower(auth.jwt() ->> 'email');
+$$;
+create or replace function public.my_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.my_role() = 'admin';
+$$;
