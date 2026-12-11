@@ -174,6 +174,8 @@ public class MainActivity extends Activity {
             return am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
         }
         @JavascriptInterface public boolean hasNfc() { return nfc != null && nfc.isEnabled(); }
+        /** Staat de telefoon in donkere modus? De WebView geeft dat zelf niet door (app-thema is licht). */
+        @JavascriptInterface public boolean isDark() { return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES; }
         /** Na "Updaten" in de app: ophalen en de nieuwe versie laden. */
         @JavascriptInterface public void update() {
             new Thread(() -> {

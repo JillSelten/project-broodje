@@ -233,7 +233,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '5.0';
+const VERSION = '5.1';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -559,7 +559,7 @@ V.tags=()=>!S.admin?V.me():`<div class="pad stack"><button class="btn ghost sm" 
  <p class="tiny muted">Voor de echte schoolversie: gebruik NTAG 424 DNA-stickers. Die maken bij elke tik een nieuwe, ondertekende link, zodat niemand een sticker kan namaken.</p></div>`;
 
 function render(){
- document.documentElement.dataset.theme=S.theme||"auto";
+ const th=S.theme||"auto";document.documentElement.dataset.theme=th==="auto"&&NATIVE&&NATIVE.isDark?(NATIVE.isDark()?"dark":"light"):th;
  const main=$('main');
  main.innerHTML=(V[view]||V.home)();
  const tabsOff=['onboard','active'].includes(view);
