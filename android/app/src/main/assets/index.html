@@ -172,6 +172,8 @@ async function sb(path,body,extra,method='POST'){
 // admin staat op de server (tabel admins); alleen voor testen buiten de pauzetijden
 // admin/kantine zonder 2FA-sessie krijgt 'admin_mfa'/'kantine_mfa': eerst 2FA instellen of de code invullen
 let mfaAsked=false;
+// admin-actie geweigerd omdat de sessie geen 2FA heeft: rol opnieuw ophalen, dat vraagt de 2FA-code
+const adminErr = e => {if(/2FA/.test(e.message)){mfaAsked=false;checkAdmin()}toast(e.message)};
 const checkAdmin = () => S.auth&&sb('/rest/v1/rpc/my_role').then(r=>{if(r&&/_mfa$/.test(r)&&!mfaAsked){mfaAsked=true;mfaNeeded()}const a=r==='admin',k=a||r==='kantine';if(S.admin!==a||S.kantine!==k){S.admin=a;S.kantine=k;save();render()}}).catch(()=>{});
 const syncProfile = () => S.auth&&S.profile&&sb('/rest/v1/profiles?on_conflict=id',{id:S.auth.id,name:S.profile.nick},{Prefer:'resolution=merge-duplicates'}).catch(()=>{});
 async function loadSchool(period){
@@ -186,7 +188,7 @@ const aal = () => {try{return JSON.parse(atob(S.auth.at.split('.')[1].replace(/-
 // shortcut: voor leerlingen met 2FA controleert alleen de app de code (server eist 2FA alleen voor admin/kantine); server-RLS op aal2 als dat nodig wordt.
 function afterLogin(j){
  setAuth(j.access_token,j.refresh_token,j.expires_in);
- const f=totpOf(j.user);if(f&&aal()!=='aal2'){setTimeout(()=>mfaCodeSheet(f.id),0);return}
+ const f=totpOf(j.user);if(f&&aal()!=="aal2"){S.admin=S.kantine=false;save();render();setTimeout(()=>mfaCodeSheet(f.id),0);return}
  syncProfile();checkAdmin();syncSquad();school=null;toast('Ingelogd als '+S.auth.email);render();
 }
 function signupCodeSheet(m){
@@ -310,7 +312,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '6.0';
+const VERSION = '6.1';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
@@ -622,7 +624,7 @@ V.me=()=>{
  <p class="small muted">Een pauze starten kan alleen tijdens de pauzetijden: ${PAUSES.map(p=>p.join("–")).join(" en ")}.</p>
  <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Zonder inloggen staat alles alleen op deze telefoon. Log je in, dan gaan je naam, e-mail en de start- en eindtijd van je pauzes naar de server (in de EU) voor het schoolklassement. Uitloggen kan altijd.</p></details>
  ${S.kantine?`<button class="btn ghost full" data-act="view" data-arg="kantine">Kantine-modus</button>`:""}
- ${S.admin?`<div class="card stack"><h3>Admin</h3><div class="row"><input id="adm-pts" type="number" inputmode="decimal" value="100" style="width:90px"><button class="btn sm" data-act="admpts">Punten geven</button></div><p class="tiny muted">Alleen op deze telefoon, voor testen. Telt niet mee voor de weeklimiet. Een min-getal haalt punten weg.</p><button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button><button class="btn ghost full" data-act="admreset">Reset testdata</button><details class="card"><summary><b>E-mail van een account wijzigen</b></summary><div class="stack" style="margin-top:10px"><p class="small muted">Voor als iemand een nieuw e-mailadres heeft. Wachtwoord, punten en klassement blijven.</p><input id="chm-old" type="email" inputmode="email" placeholder="Oud e-mailadres"><input id="chm-new" type="email" inputmode="email" placeholder="Nieuw e-mailadres"><button class="btn sun full" data-act="chmail">Wijzigen</button></div></details><button class="btn ghost full" data-act="mailreqs">E-mailaanvragen bekijken</button><button class="btn ghost full" data-act="mailreq">Test: zelf een aanvraag doen</button></div>`:""}
+ ${S.admin?`<div class="card stack"><h3>Admin</h3><div class="row"><input id="adm-pts" type="number" inputmode="decimal" value="100" style="width:90px"><button class="btn sm" data-act="admpts">Punten geven</button></div><p class="tiny muted">Alleen op deze telefoon, voor testen. Telt niet mee voor de weeklimiet. Een min-getal haalt punten weg.</p><button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button><button class="btn ghost full" data-act="admreset">Reset testdata</button><details class="card"><summary><b>E-mail van een account wijzigen</b></summary><div class="stack" style="margin-top:10px"><p class="small muted">Voor als iemand een nieuw e-mailadres heeft. Wachtwoord, punten en klassement blijven.</p><input id="chm-old" type="email" inputmode="email" placeholder="Oud e-mailadres"><input id="chm-new" type="email" inputmode="email" placeholder="Nieuw e-mailadres"><button class="btn sun full" data-act="chmail">Wijzigen</button></div></details><button class="btn ghost full" data-act="mailreqs">E-mailaanvragen bekijken</button></div>`:""}
  <button class="btn coral full" data-act="wipe">Account en gegevens wissen</button></div>`;
 };
 V.kantine=()=>{
@@ -744,12 +746,12 @@ const ACT={
   // wachtwoordcheck: zo kan iemand met jouw ontgrendelde telefoon niet zomaar je e-mail laten wijzigen
   try{await sb('/auth/v1/token?grant_type=password',{email:S.auth.email,password:pw})}catch(e){toast('Wachtwoord klopt niet');return}
   try{await sb('/rest/v1/rpc/request_email_change',{p_new:n,p_reason:why});closeSheet();toast('Aangevraagd. Een admin keurt het goed.')}catch(e){toast(e.message)}},
- mailreqs:async()=>{let l;try{l=await sb('/rest/v1/rpc/admin_email_requests',{})}catch(e){toast(e.message);return}
+ mailreqs:async()=>{let l;try{l=await sb("/rest/v1/rpc/admin_email_requests",{})}catch(e){adminErr(e);return}
   sheet(`<div class="stack"><h2>E-mailaanvragen</h2>${l.length?l.map(r=>`<div class="card stack"><b>${esc(r.name||'(geen naam)')}</b><span class="small">Oud: ${esc(r.old_email)}<br>Nieuw: <b>${esc(r.new_email)}</b><br>Reden: ${esc(r.reason||"-")}<br>${new Date(r.created_at).toLocaleString('nl-NL')}</span><p class="small muted">Check: ken je deze persoon en klopt het nieuwe adres? Vraag het na als je twijfelt.</p><div class="row"><button class="btn sun" data-act="mailok" data-arg="${r.id}">Goedkeuren</button><button class="btn ghost" data-act="mailno" data-arg="${r.id}">Afwijzen</button></div></div>`).join(''):'<p class="muted">Geen open aanvragen.</p>'}<button class="btn ghost full" data-act="close">Sluiten</button></div>`)},
- mailok:async a=>{try{await sb('/rest/v1/rpc/admin_handle_email_request',{p_id:+a,p_ok:true});toast('Goedgekeurd: e-mailadres is gewijzigd');ACT.mailreqs()}catch(e){toast(e.message)}},
- mailno:async a=>{try{await sb('/rest/v1/rpc/admin_handle_email_request',{p_id:+a,p_ok:false});toast('Afgewezen');ACT.mailreqs()}catch(e){toast(e.message)}},
+ mailok:async a=>{try{await sb('/rest/v1/rpc/admin_handle_email_request',{p_id:+a,p_ok:true});toast('Goedgekeurd: e-mailadres is gewijzigd');ACT.mailreqs()}catch(e){adminErr(e)}},
+ mailno:async a=>{try{await sb('/rest/v1/rpc/admin_handle_email_request',{p_id:+a,p_ok:false});toast('Afgewezen');ACT.mailreqs()}catch(e){adminErr(e)}},
  chmail:async()=>{const o=$('chm-old').value.trim(),n=$('chm-new').value.trim();if(!o||!n){toast('Vul beide e-mailadressen in');return}
-  try{await sb('/rest/v1/rpc/admin_change_email',{p_old:o,p_new:n});$('chm-old').value=$('chm-new').value='';toast('Gewijzigd. Die persoon logt voortaan in met '+n)}catch(e){toast(e.message)}},
+  try{await sb('/rest/v1/rpc/admin_change_email',{p_old:o,p_new:n});$('chm-old').value=$('chm-new').value='';toast('Gewijzigd. Die persoon logt voortaan in met '+n)}catch(e){adminErr(e)}},
  logout:()=>{closeSheet();S.auth=null;mfaAsked=false;S.admin=false;S.kantine=false;school=null;save();toast('Uitgelogd');render()},
  sch:a=>loadSchool(a),
  upd:()=>findUpdate(),
