@@ -233,7 +233,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '4.1';
+const VERSION = '4.2';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -429,13 +429,13 @@ function squadSheet(){
  <form id="sqjoin" class="stack"><label class="stack"><b>Of doe mee met een code</b><input id="sq-code" inputmode="numeric" maxlength="6" placeholder="6 cijfers" autocomplete="off"></label><button class="btn ghost full">Doe mee</button></form></div>`);
  if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> de starter moet deze code intypen. Anders doe je niet mee en telt je squadtijd niet.</p></div><p class="small">Start daarna allemaal je pauze. De squad blijft 15 minuten klaarstaan.</p>${sqTag?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
  sheet(`<div class="stack"><h2>Jouw squad</h2><p class="muted">Laat je vrienden deze code intypen:</p>${big(q.code)}
- ${q.members.length?"":`<div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> typ hieronder de bevestigcode van je vriend in. Zonder die code doet je vriend niet mee en telt de squadtijd niet.</p></div>`}<form id="sqconf" class="stack"><label class="stack"><b>Typ hun bevestigcode</b><input id="sq-conf" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"></label><button class="btn ghost full">Toevoegen</button></form>
- <p><b>${q.members.length}</b> ${q.members.length===1?'vriend doet':'vrienden doen'} mee${q.members.length?'':'. De tijd telt mee voor gratis drinken zodra er minstens één meedoet'}.</p>
+ ${q.members.length?"":`<div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> typ hieronder de bevestigcode van je vriend in. Zonder die code doet je vriend niet mee en telt de squadtijd niet.</p></div>`}<form id="sqconf" class="stack"><label class="stack"><b>Naam van je vriend</b><input id="sq-name" maxlength="18" placeholder="bv. Sam" autocomplete="off"></label><label class="stack"><b>Typ hun bevestigcode</b><input id="sq-conf" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"></label><button class="btn ghost full">Toevoegen</button></form>
+ ${q.members.length?`<div class="lines"><div><span>${esc(S.profile.nick)} (jij)</span><b>starter</b></div>${q.members.map(m=>`<div><span>${esc((q.names||{})[m]||"Vriend")}</span><b>doet mee</b></div>`).join("")}</div>`:""}<p><b>${q.members.length}</b> ${q.members.length===1?'vriend doet':'vrienden doen'} mee${q.members.length?'':'. De tijd telt mee voor gratis drinken zodra er minstens één meedoet'}.</p>
  ${sqTag&&q.members.length?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad stoppen</button></div>`);
 }
 function bindSquadForms(){
  const j=$('sqjoin');if(j)j.addEventListener('submit',e=>{e.preventDefault();const c=$('sq-code').value.trim();if(!validSquad(c)){toast('Deze code klopt niet of is verlopen');return}const m=pad2(rnd(1)[0]%100);S.sq={code:c,role:'lid',at:Date.now(),mine:m+confCheck(c,m)};save();squadSheet();render()});
- const f=$('sqconf');if(f)f.addEventListener('submit',e=>{e.preventDefault();const v=$('sq-conf').value.trim(),q=S.sq;if(!/^\d{4}$/.test(v)||confCheck(q.code,v.slice(0,2))!==v.slice(2)){toast('Bevestigcode klopt niet');return}if(q.members.includes(v)){toast('Die doet al mee');return}q.members.push(v);save();squadSheet();render()});
+ const f=$('sqconf');if(f)f.addEventListener('submit',e=>{e.preventDefault();const v=$('sq-conf').value.trim(),q=S.sq;if(!/^\d{4}$/.test(v)||confCheck(q.code,v.slice(0,2))!==v.slice(2)){toast('Bevestigcode klopt niet');return}if(q.members.includes(v)){toast('Die doet al mee');return}const nm=($('sq-name').value.trim()||'Vriend '+(q.members.length+1)).slice(0,18);q.members.push(v);(q.names=q.names||{})[v]=nm;save();squadSheet();render()});
 }
 V.active=()=>{
  const a=S.active, tag=TAGS.find(t=>t.id===a.tag);
