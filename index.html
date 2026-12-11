@@ -215,7 +215,7 @@ const offerMfa = () => S.auth&&!S.admin&&!S.kantine&&aal()!=="aal2"&&sheet(`<div
 async function mfaNeeded(){try{const f=totpOf(await sb('/auth/v1/user',null,null,'GET'));f?mfaCodeSheet(f.id):mfaEnroll(true)}catch(e){}}
 async function mfaEnroll(forced){
  try{
-  if(!forced&&totpOf(await sb('/auth/v1/user',null,null,'GET'))){toast('2FA staat al aan');return}
+  if(!forced){const t=totpOf(await sb('/auth/v1/user',null,null,'GET'));if(t){aal()==='aal2'?toast('2FA staat al aan'):mfaCodeSheet(t.id);return}} // 2FA aan maar deze sessie nog zonder code: code vragen
   const f=await sb('/auth/v1/factors',{factor_type:'totp',friendly_name:'PauzePraat '+Date.now()});
   sheet(`<div class="stack"><h2>2FA instellen</h2>${forced?'<p><b>Je bent admin of kantine.</b> Daarvoor is 2FA verplicht.</p>':''}
   <ol class="small"><li>Installeer een authenticator-app, bijvoorbeeld Google Authenticator of Microsoft Authenticator.</li><li>Kies daar <b>Account toevoegen → Sleutel invoeren</b>, naam PauzePraat, en plak deze sleutel (tijdgebaseerd):</li></ol>
@@ -312,7 +312,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '6.2';
+const VERSION = '6.3';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
