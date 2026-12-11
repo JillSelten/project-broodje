@@ -233,7 +233,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '4.5';
+const VERSION = '4.6';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -287,10 +287,21 @@ function sheet(html){$('sheet').innerHTML=html;$('scrim').classList.add('on');bi
 function closeSheet(){$('scrim').classList.remove('on')}
 
 
+// challenge-controle: je krijgt de punten pas met de praatcode van een ander (2 cijfers + controle, per dag)
+const praatCode=()=>{const d=dayKey();if(!S.praat||S.praat.d!==d){const m=pad2(rnd(1)[0]%100);S.praat={d,code:m+confCheck('praat'+d,m),used:[]};save()}return S.praat};
+function chSheet(id){
+ const c=CHALLENGES.find(x=>x.id===id);if(!c||chDoneToday(id))return;
+ sheet(`<div class="stack"><h2>${esc(c.t)}</h2><p class="muted">Vraag de ander om zijn praatcode (Praat-tab) en typ die hier in.</p><form id="chform" class="stack"><input id="ch-code" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"><button class="btn sun full">Bevestigen +5</button></form><button class="btn ghost full" data-act="close">Annuleren</button></div>`);
+ $('chform').addEventListener('submit',e=>{e.preventDefault();const v=$('ch-code').value.trim(),p=praatCode();
+  if(!/^\d{4}$/.test(v)||confCheck('praat'+p.d,v.slice(0,2))!==v.slice(2)){toast('Deze praatcode klopt niet');return}
+  if(v===p.code){toast('Dat is je eigen code. Vraag die van de ander.');return}
+  if(p.used.includes(v)){toast('Deze code heb je vandaag al gebruikt. Doe de volgende challenge met iemand anders.');return}
+  p.used.push(v);closeSheet();completeChallenge(id);render()});
+}
 function completeChallenge(id){
  if(chDoneToday(id)) return false;
  (S.chDone[dayKey()] ||= []).push(id);
- const got=addPts(10,'Challenge: '+(CHALLENGES.find(c=>c.id===id)?.t||id));save();toast(got?'Challenge gehaald: +'+fmt(got):'Challenge gehaald, maar je weeklimiet van '+WEEKCAP+' punten is bereikt');return true;
+ const got=addPts(5,'Challenge: '+(CHALLENGES.find(c=>c.id===id)?.t||id));save();toast(got?'Challenge gehaald: +'+fmt(got):'Challenge gehaald, maar je weeklimiet van '+WEEKCAP+' punten is bereikt');return true;
 }
 
 function startPause(tagId){
@@ -403,7 +414,7 @@ V.home=()=>{
  <div class="card stack"><div class="row"><svg style="width:56px;height:42px"><use href="#i-sandwich"/></svg><div class="grow"><h3>${b>=next.pts?'Je hebt genoeg voor een broodje!':'Nog '+fmt(next.pts-b)+' punten tot een broodje'}</h3><p class="muted small">${esc(next.name)} kost ${next.pts} punten</p></div></div><div class="prog"><i style="width:${pct}%"></i></div></div>
  <div class="card stack"><div class="row"><b class="grow">Squadtijd</b><span class="num">${S.squadMins||0} / ${SQUAD_DRINK_MIN} min</span></div><div class="prog"><i style="width:${Math.min(100,Math.round((S.squadMins||0)/SQUAD_DRINK_MIN*100))}%"></i></div><p class="muted small">Nog ${Math.max(0,SQUAD_DRINK_MIN-(S.squadMins||0))} min samen pauze tot gratis drinken.</p></div>
  <div class="card row"><div class="grow"><p class="muted small">Deze week offline</p><p class="num" style="font-size:30px">${wm} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:30px">${S.sessions.filter(s=>s.end>=weekStart()&&s.mins).length}</p></div></div>
- <button class="card ch" data-act="tab" data-arg="feed" style="text-align:left;width:100%"><div><p class="muted small">Challenge van vandaag</p><h3>${esc(tc.t)}</h3></div>${chDoneToday(tc.id)?`<span class="done">${icon('check','')}</span>`:'<span class="price">+10</span>'}</button>
+ <button class="card ch" data-act="tab" data-arg="feed" style="text-align:left;width:100%"><div><p class="muted small">Challenge van vandaag</p><h3>${esc(tc.t)}</h3></div>${chDoneToday(tc.id)?`<span class="done">${icon('check','')}</span>`:'<span class="price">+5</span>'}</button>
  ${S.vouchers.some(v=>v.status==='open')?`<button class="btn ghost full" data-act="tab" data-arg="shop">Je hebt een open voucher</button>`:''}
  </div>`;
 };
@@ -514,8 +525,8 @@ V.rank=()=>{
 };
 V.feed=()=>`<div class="pad stack"><h1>Praat</h1><div class="q stack"><p style="font-weight:800">Gespreksstarter</p><h2>${esc(STARTERS[starter])}</h2><button class="btn sm" data-act="starter">Andere vraag</button></div>
  <h3>Challenges van vandaag</h3>
- ${todaysChallenges().map(c=>`<div class="card ch"><div><b>${esc(c.t)}</b>${c.hint?`<p class="muted tiny">${esc(c.hint)}</p>`:''}</div>${chDoneToday(c.id)?`<span class="done">${icon('check','')} +10</span>`:`<button class="btn sm sun" data-act="ch" data-arg="${c.id}">Gedaan +10</button>`}</div>`).join('')}
- <p class="tiny muted">Challenges werken op vertrouwen. Elke challenge telt één keer per dag.</p></div>`;
+ ${todaysChallenges().map(c=>`<div class="card ch"><div><b>${esc(c.t)}</b>${c.hint?`<p class="muted tiny">${esc(c.hint)}</p>`:''}</div>${chDoneToday(c.id)?`<span class="done">${icon('check','')} +5</span>`:`<button class="btn sm sun" data-act="ch" data-arg="${c.id}">Gedaan +5</button>`}</div>`).join('')}
+ <div class="card stack" style="text-align:center"><p class="muted small">Jouw praatcode vandaag</p><p class="code">${praatCode().code}</p><p class="tiny muted">Laat deze zien aan wie een challenge met jou deed. Zij krijgen dan hun punten.</p></div><p class="tiny muted">Een challenge telt pas met de praatcode van een ander, één keer per dag. Elke code werkt bij jou één keer per dag.</p></div>`;
 V.me=()=>{
  const tot=S.sessions.reduce((a,s)=>a+s.mins,0), red=S.vouchers.filter(v=>v.status==='redeemed').length;
  const B=[['Eerste pauze',S.sessions.some(s=>s.mins)],['Buitenmens',S.sessions.filter(s=>s.zone==='buiten'&&s.mins).length>=5],['Squad goals',S.sessions.filter(s=>s.squad&&s.mins).length>=3],['Broodjesfan',red>=1]];
@@ -627,7 +638,7 @@ const ACT={
  voucher:a=>{openVoucher=a;view='voucher';render()},
  rk:a=>{rankTab=a;render()},
  starter:()=>{starter=(starter+1+Math.floor(Math.random()*(STARTERS.length-1)))%STARTERS.length;render()},
- ch:a=>{completeChallenge(a);render()},
+ ch:a=>chSheet(a),
  // navigator.clipboard ontbreekt soms in de Android-app; dan via een verborgen tekstvak kopiëren
   admpts:()=>{if(!S.admin)return;let n=Math.round(parseFloat($('adm-pts').value)*100)/100;if(n<0)n=Math.max(n,-balance());if(!n){toast('Vul een aantal in');return}addPts(n,'Admin: testpunten');save();toast((n>0?'+':'')+fmt(n)+' punten');render()},
  scan:()=>{scanning?(stopScan(),render()):startScan()},
