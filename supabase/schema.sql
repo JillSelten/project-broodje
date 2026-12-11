@@ -120,3 +120,74 @@ revoke execute on function public.squad_mins() from public, anon;
 revoke execute on function public.claim_drink() from public, anon;
 grant execute on function public.squad_mins() to authenticated;
 grant execute on function public.claim_drink() to authenticated;
+
+-- Squadnamen: wie ingelogd is meldt zich bij de squadcode; leden zien elkaars accountnaam.
+create table if not exists public.squad_members (
+  code text not null,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  is_host boolean not null default false,
+  joined_at timestamptz not null default now(),
+  primary key (code, user_id)
+);
+alter table public.squad_members enable row level security; -- geen policies: alleen via de functies
+create or replace function public.squad_join(p_code text, p_host boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_code !~ '^\d{6}$' then return; end if;
+  if p_host then delete from squad_members where code = p_code; end if; -- nieuwe squad met dezelfde code: oude leden weg
+  insert into squad_members (code, user_id, is_host) values (p_code, auth.uid(), p_host)
+  on conflict (code, user_id) do update set is_host = excluded.is_host, joined_at = now();
+end $$;
+create or replace function public.squad_names(p_code text) returns table(name text, is_host boolean, is_me boolean)
+language sql stable security definer set search_path = public as $$
+  select p.name, m.is_host, m.user_id = auth.uid()
+    from squad_members m join profiles p on p.id = m.user_id
+   where m.code = p_code and m.joined_at > now() - interval '1 hour'
+     and exists (select 1 from squad_members x where x.code = p_code and x.user_id = auth.uid())
+   order by m.is_host desc, m.joined_at;
+$$;
+revoke execute on function public.squad_join(text, boolean) from public, anon;
+revoke execute on function public.squad_names(text) from public, anon;
+grant execute on function public.squad_join(text, boolean) to authenticated;
+grant execute on function public.squad_names(text) to authenticated;
+
+-- Klassement eerlijk: de app stuurt de vastgezette minuten mee; de server neemt nooit meer dan de echte duur (max 30).
+create or replace function public.end_pause(p_id bigint, p_squad boolean, p_mins int) returns int
+language plpgsql security definer set search_path = public as $$
+declare m int;
+begin
+  update pauses
+     set ended_at = now(),
+         mins = greatest(0, least(30, coalesce(p_mins, 0), floor(extract(epoch from now() - started_at) / 60)::int)),
+         squad = coalesce(p_squad, false)
+   where id = p_id and user_id = auth.uid() and ended_at is null
+  returning mins into m;
+  return coalesce(m, 0);
+end $$;
+revoke all on function public.end_pause(bigint, boolean, int) from public, anon;
+grant execute on function public.end_pause(bigint, boolean, int) to authenticated;
+-- Een vergeten (niet afgesloten) pauze telt niet mee.
+create or replace function public.start_pause() returns bigint
+language plpgsql security definer set search_path = public as $$
+declare new_id bigint;
+begin
+  update pauses set ended_at = now(), mins = 0 where user_id = auth.uid() and ended_at is null;
+  insert into pauses (user_id) values (auth.uid()) returning id into new_id;
+  return new_id;
+end $$;
+
+-- Klassement met squadtijd erbij.
+drop function if exists public.leaderboard(text);
+create function public.leaderboard(p_period text) returns table(name text, mins bigint, squad_mins bigint, is_me boolean)
+language sql stable security definer set search_path = public as $$
+  select pr.name, sum(pa.mins)::bigint, coalesce(sum(pa.mins) filter (where pa.squad), 0)::bigint, pr.id = auth.uid()
+    from pauses pa join profiles pr on pr.id = pa.user_id
+   where pa.mins >= 2
+     and extract(isodow from pa.started_at at time zone 'Europe/Amsterdam') <= 5
+     and (p_period = 'totaal' or pa.started_at >= date_trunc('week', now() at time zone 'Europe/Amsterdam') at time zone 'Europe/Amsterdam')
+   group by pr.id, pr.name
+   order by 2 desc
+   limit 50
+$$;
+revoke all on function public.leaderboard(text) from public, anon;
+grant execute on function public.leaderboard(text) to authenticated;
