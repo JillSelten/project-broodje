@@ -74,8 +74,12 @@ public class MainActivity extends Activity {
         try {
             if (cached().exists()) {
                 String html = new String(java.nio.file.Files.readAllBytes(cached().toPath()), "UTF-8");
-                web.loadDataWithBaseURL(APP, html, "text/html", "utf-8", APP);
-                return;
+                // na een nieuwe APK kan de ingebouwde versie nieuwer zijn dan de oude download: dan die
+                if (newer(version(html), version(asset()))) {
+                    web.loadDataWithBaseURL(APP, html, "text/html", "utf-8", APP);
+                    return;
+                }
+                cached().delete();
             }
         } catch (IOException ignored) {}
         web.loadUrl(APP);
@@ -85,6 +89,28 @@ public class MainActivity extends Activity {
     private static final String UPDATE_URL = "https://jillselten.github.io/project-broodje/index.html";
 
     private File cached() { return new File(getFilesDir(), "index.html"); }
+
+    private String asset() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream in = getAssets().open("index.html")) {
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        }
+        return out.toString("UTF-8");
+    }
+
+    private static final Pattern VER = Pattern.compile("const VERSION = '([\\d.]+)'");
+    static String version(String html) { Matcher m = VER.matcher(html); return m.find() ? m.group(1) : "0"; }
+
+    /** Is versie a nieuwer dan b? ("5.10" > "5.9") */
+    static boolean newer(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? Integer.parseInt(x[i]) : 0, q = i < y.length ? Integer.parseInt(y[i]) : 0;
+            if (p != q) return p > q;
+        }
+        return false;
+    }
 
     /** @return "nieuw", "zelfde" of "fout" */
     private String fetchUpdate() {
