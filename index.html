@@ -147,7 +147,8 @@ details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;alig
 const STICKER_URL = 'pauzepraat://tik'; // op de NFC-sticker: opent altijd de PauzePraat-app (APK 1.5+)
 const KEY = 'broodje.v1', SECRET = 'pauze-is-donker';
 const NATIVE = window.Android || null; // alleen in de Android-app: NFC en scherm vastzetten
-window.broodjeTag = id => startPause(id);
+window.broodjeTag = id => S.active?startPause(id):tagChoice(id);
+let sqTag=null; // sticker gescand, wacht tot de squad klaar is
 /* ---------- online (Supabase): optioneel inloggen met e-maillink, schoolklassement ---------- */
 const SB = 'https://pbubrzvoxukssaiodosw.supabase.co', SBK = 'sb_publishable_bGf2gXKejA8eFPfwuG-XGQ_gRSsN7dQ'; // publieke sleutel; RLS beschermt de data
 let school = null; // {period, rows, err}
@@ -231,7 +232,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '3.8';
+const VERSION = '3.9';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -345,7 +346,7 @@ function checkHash(){
  const m=location.hash.match(/^#tik-([a-z0-9-]+)$/);if(!m)return;
  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
  if(!S.profile){pendingTag=m[1];return}
- startPause(m[1]);
+ broodjeTag(m[1]);
 }
 window.addEventListener('hashchange',checkHash);
 
@@ -394,7 +395,7 @@ V.home=()=>{
  return `<div class="hero">${scene()}
  <div class="hello"><div><p class="small" style="font-weight:800">Hoi ${esc(S.profile.nick)}</p><h1>Klaar voor pauze?</h1></div><span class="pts num">${fmt(b)} pt</span></div>
  <button class="sunbtn" data-act="start" data-arg="">Start<br>pauze<small>telefoon weg</small></button></div>
- <div class="under"><button class="chip" data-act="squad">${squadLabel()}</button><button class="chip" data-act="tap">${icon('nfc','')} Sticker</button><span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span></div>
+ <button class="btn full" data-act="squad" style="font-size:1.15rem;padding:16px">${icon('users','')} ${squadLabel()}</button><div class="under"><button class="chip" data-act="tap">${icon('nfc','')} Sticker</button><span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span></div>
  <div class="pad stack">
  <div class="card stack"><div class="row"><svg style="width:56px;height:42px"><use href="#i-sandwich"/></svg><div class="grow"><h3>${b>=next.pts?'Je hebt genoeg voor een broodje!':'Nog '+fmt(next.pts-b)+' punten tot een broodje'}</h3><p class="muted small">${esc(next.name)} kost ${next.pts} punten</p></div></div><div class="prog"><i style="width:${pct}%"></i></div></div>
  <div class="card row"><div class="grow"><p class="muted small">Deze week offline</p><p class="num" style="font-size:30px">${wm} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:30px">${S.sessions.filter(s=>s.end>=weekStart()&&s.mins).length}</p></div></div>
@@ -412,16 +413,23 @@ function tapSheet(end){
  <p class="tiny muted">Een sticker buiten levert +5 op.</p></div>`);
 }
 function squadLabel(){const q=sqActive();return !q?'Squad starten':q.role==='host'?'Squad: jij + '+q.members.length:'Squad: je doet mee'}
+// sticker getikt: eerst kiezen of je alleen of met je squad pauze houdt
+const sqReady=()=>{const q=sqActive();return !!q&&(q.role==='lid'||q.members.length>0)};
+function tagChoice(id){
+ const t=TAGS.find(x=>x.id===id);if(!t){toast('Onbekend Pauzepunt');return}
+ if(!inPause()&&!S.admin){toast('Het is nu geen pauze. Volgende pauze: '+nextPause());return}
+ sheet(`<div class="stack"><h2>${esc(t.name)}</h2><p class="muted">Hoe houd je pauze?</p><button class="btn sun full" data-act="tagalone" data-arg="${t.id}" style="font-size:1.15rem;padding:16px">Alleen</button><button class="btn full" data-act="tagsquad" data-arg="${t.id}" style="font-size:1.15rem;padding:16px">${sqReady()?'Met mijn squad ('+squadLabel().replace('Squad: ','')+')':'Met een squad'}</button></div>`);
+}
 function squadSheet(){
  const q=sqActive(), big=s=>`<p class="code" style="text-align:center">${s}</p>`;
  if(!q) return sheet(`<div class="stack"><h2>Squad Mode</h2><p class="muted">Samen pauze houden? Je spaart samen tijd: na 3,5 uur samen pauzeren krijg je een voucher voor gratis drinken. Gespaard: <b>${S.squadMins||0} van ${SQUAD_DRINK_MIN} min</b>. Eén persoon start de squad, de rest doet mee met de code.</p>
  <button class="btn sun full" data-act="sqhost">Ik start een squad</button>
  <form id="sqjoin" class="stack"><label class="stack"><b>Of doe mee met een code</b><input id="sq-code" inputmode="numeric" maxlength="6" placeholder="6 cijfers" autocomplete="off"></label><button class="btn ghost full">Doe mee</button></form></div>`);
- if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<p class="small">Start daarna allemaal je pauze. De squad blijft 15 minuten klaarstaan.</p><button class="btn sun full" data-act="close">Klaar</button><button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
+ if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<p class="small">Start daarna allemaal je pauze. De squad blijft 15 minuten klaarstaan.</p>${sqTag?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
  sheet(`<div class="stack"><h2>Jouw squad</h2><p class="muted">Laat je vrienden deze code intypen:</p>${big(q.code)}
  <form id="sqconf" class="stack"><label class="stack"><b>Typ hun bevestigcode</b><input id="sq-conf" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"></label><button class="btn ghost full">Toevoegen</button></form>
  <p><b>${q.members.length}</b> ${q.members.length===1?'vriend doet':'vrienden doen'} mee${q.members.length?'':'. De tijd telt mee voor gratis drinken zodra er minstens één meedoet'}.</p>
- <button class="btn sun full" data-act="close">Klaar</button><button class="btn ghost full" data-act="sqleave">Squad stoppen</button></div>`);
+ ${sqTag&&q.members.length?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad stoppen</button></div>`);
 }
 function bindSquadForms(){
  const j=$('sqjoin');if(j)j.addEventListener('submit',e=>{e.preventDefault();const c=$('sq-code').value.trim();if(!validSquad(c)){toast('Deze code klopt niet of is verlopen');return}const m=pad2(rnd(1)[0]%100);S.sq={code:c,role:'lid',at:Date.now(),mine:m+confCheck(c,m)};save();squadSheet();render()});
@@ -581,12 +589,15 @@ const ACT={
  view:a=>{view=a;kResult=null;render()},
  ob:a=>{
   if(a==='2'){const n=$('ob-nick').value.trim();if(n.length<2){toast('Vul je naam in (minimaal 2 letters)');return}const m=$('ob-mail').value.trim();if(m&&!$('ob-mail').checkValidity()){toast('Dit e-mailadres klopt niet');return}const p=$('ob-pw').value;if(m&&p.length<6){toast('Kies een wachtwoord van minstens 6 tekens');return}S._nick=n;S._mail=m;obPw=p}
-  if(a==='3'){if(!$('ob-ok').checked||!$('ob-ouder').checked){toast('Vink beide vakjes aan om mee te doen');return}S.profile={nick:S._nick,created:Date.now()};const mail=S._mail;delete S._nick;delete S._mail;addPts(50,'Welkomstbonus');save();syncProfile();view='home';render();if(mail){passLogin(mail,obPw);obPw=''}if(pendingTag){const t=pendingTag;pendingTag=null;startPause(t)}return}
+  if(a==='3'){if(!$('ob-ok').checked||!$('ob-ouder').checked){toast('Vink beide vakjes aan om mee te doen');return}S.profile={nick:S._nick,created:Date.now()};const mail=S._mail;delete S._nick;delete S._mail;addPts(50,'Welkomstbonus');save();syncProfile();view='home';render();if(mail){passLogin(mail,obPw);obPw=''}if(pendingTag){const t=pendingTag;pendingTag=null;broodjeTag(t)}return}
   obStep=+a;render()},
  tap:()=>tapSheet(),
  nfc:()=>nfcScan(),
  start:a=>startPause(a||null),
- squad:()=>squadSheet(),
+ squad:()=>{sqTag=null;squadSheet()},
+ tagalone:a=>{sqTag=null;closeSheet();startPause(a)},
+ tagsquad:a=>{if(sqReady()){closeSheet();startPause(a)}else{sqTag=a;squadSheet()}},
+ sqgo:()=>{const t=sqTag;sqTag=null;closeSheet();startPause(t)},
  sqhost:()=>{S.sq={code:newSquadCode(),role:'host',at:Date.now(),members:[]};save();squadSheet();render()},
  sqleave:()=>{S.sq=null;save();closeSheet();render()},
  close:()=>closeSheet(),
