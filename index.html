@@ -233,7 +233,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '4.6';
+const VERSION = '4.7';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -540,7 +540,7 @@ V.me=()=>{
  <p class="small muted">Een pauze starten kan alleen tijdens de pauzetijden: ${PAUSES.map(p=>p.join("–")).join(" en ")}.</p>
  <details class="card"><summary>Privacy: wat we wel en niet weten</summary><p class="small">De app slaat alleen op wanneer je pauze start en stopt, bij welk Pauzepunt en of je in een squad zat. Geen berichten, apps, foto's, contacten of GPS. Zonder inloggen staat alles alleen op deze telefoon. Log je in, dan gaan je naam, e-mail en de start- en eindtijd van je pauzes naar de server (in de EU) voor het schoolklassement. Uitloggen kan altijd.</p></details>
  ${S.kantine?`<button class="btn ghost full" data-act="view" data-arg="kantine">Kantine-modus</button>`:""}
- ${S.admin?`<div class="card stack"><h3>Admin</h3><div class="row"><input id="adm-pts" type="number" inputmode="decimal" value="100" style="width:90px"><button class="btn sm" data-act="admpts">Punten geven</button></div><p class="tiny muted">Alleen op deze telefoon, voor testen. Telt niet mee voor de weeklimiet. Een min-getal haalt punten weg.</p><button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button></div>`:""}
+ ${S.admin?`<div class="card stack"><h3>Admin</h3><div class="row"><input id="adm-pts" type="number" inputmode="decimal" value="100" style="width:90px"><button class="btn sm" data-act="admpts">Punten geven</button></div><p class="tiny muted">Alleen op deze telefoon, voor testen. Telt niet mee voor de weeklimiet. Een min-getal haalt punten weg.</p><button class="btn ghost full" data-act="view" data-arg="tags">NFC-stickers maken</button><button class="btn ghost full" data-act="admreset">Reset testdata</button></div>`:""}
  <button class="btn coral full" data-act="wipe">Account en gegevens wissen</button></div>`;
 };
 V.kantine=()=>{
@@ -643,6 +643,8 @@ const ACT={
   admpts:()=>{if(!S.admin)return;let n=Math.round(parseFloat($('adm-pts').value)*100)/100;if(n<0)n=Math.max(n,-balance());if(!n){toast('Vul een aantal in');return}addPts(n,'Admin: testpunten');save();toast((n>0?'+':'')+fmt(n)+' punten');render()},
  scan:()=>{scanning?(stopScan(),render()):startScan()},
  copy:a=>{const old=()=>{const t=document.createElement('textarea');t.value=a;document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Link gekopieerd':'Kopiëren lukte niet, typ de link over')};navigator.clipboard?navigator.clipboard.writeText(a).then(()=>toast('Link gekopieerd'),old):old()},
+ admreset:()=>sheet(`<div class="stack"><h2>Testdata resetten?</h2><p class="muted">Punten, pauzes, challenges, vouchers en squadtijd op deze telefoon gaan terug naar het begin (50 welkomstpunten). Je naam en login blijven.</p><button class="btn coral full" data-act="admreset2">Ja, resetten</button><button class="btn ghost full" data-act="close">Annuleren</button></div>`),
+ admreset2:()=>{if(!S.admin)return;Object.assign(S,{ledger:[],sessions:[],vouchers:[],chDone:{},active:null,sq:null,squadMins:0,praat:null});addPts(50,'Welkomstbonus');save();closeSheet();view='home';toast('Testdata gereset');render()},
  wipe:()=>sheet(`<div class="stack"><h2>Alles wissen?</h2><p class="muted">Je punten, vouchers en geschiedenis worden van deze telefoon verwijderd. Dit kun je niet ongedaan maken.</p><button class="btn coral full" data-act="wipe2">Ja, wis alles</button><button class="btn ghost full" data-act="close">Annuleer</button></div>`),
  wipe2:()=>{S=fresh();save();closeSheet();obStep=0;view='onboard';render()},
  // Android-app (1.2+) haalt zelf op en herlaadt; web en oudere apps herladen gewoon
