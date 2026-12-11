@@ -314,3 +314,11 @@ revoke execute on function public.request_email_change(text, text) from public, 
 revoke execute on function public.admin_email_requests() from public, anon;
 grant execute on function public.request_email_change(text, text) to authenticated;
 grant execute on function public.admin_email_requests() to authenticated;
+
+-- Rol via het account (auth.uid), niet via het e-mailadres in het token: blijft goed na een e-mailwijziging.
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select case when coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' then a.role else a.role || '_mfa' end
+  from admins a join auth.users u on lower(u.email) = lower(a.email)
+  where u.id = auth.uid();
+$$;
