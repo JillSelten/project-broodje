@@ -45,6 +45,7 @@ main{overflow-y:auto;overflow-x:hidden;padding-bottom:24px}
 .muted{color:var(--soft)}.small{font-size:14px}.tiny{font-size:13px}
 .stack>*+*{margin-top:12px}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--tint);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:800;font-size:14px;min-height:40px}
+.chip svg{width:20px;height:20px;flex:none}
 /* hero */
 .hero{position:relative;height:330px;overflow:hidden;background:linear-gradient(var(--sky),color-mix(in srgb,var(--sky) 60%,#fff))}
 .hero>svg{position:absolute;inset:0;width:100%;height:100%}
@@ -232,7 +233,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '3.9';
+const VERSION = '4.0';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -395,8 +396,9 @@ V.home=()=>{
  return `<div class="hero">${scene()}
  <div class="hello"><div><p class="small" style="font-weight:800">Hoi ${esc(S.profile.nick)}</p><h1>Klaar voor pauze?</h1></div><span class="pts num">${fmt(b)} pt</span></div>
  <button class="sunbtn" data-act="start" data-arg="">Start<br>pauze<small>telefoon weg</small></button></div>
- <button class="btn full" data-act="squad" style="font-size:1.15rem;padding:16px">${icon('users','')} ${squadLabel()}</button><div class="under"><button class="chip" data-act="tap">${icon('nfc','')} Sticker</button><span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span></div>
+ <div class="under"><button class="chip" data-act="tap">${icon('nfc','')} Sticker</button><span class="chip">${inPause()?'Het is pauze':'Volgende pauze '+nextPause()}</span></div>
  <div class="pad stack">
+ <button class="btn sun full" data-act="squad" style="font-size:1.2rem;padding:18px">${squadLabel()}</button>
  <div class="card stack"><div class="row"><svg style="width:56px;height:42px"><use href="#i-sandwich"/></svg><div class="grow"><h3>${b>=next.pts?'Je hebt genoeg voor een broodje!':'Nog '+fmt(next.pts-b)+' punten tot een broodje'}</h3><p class="muted small">${esc(next.name)} kost ${next.pts} punten</p></div></div><div class="prog"><i style="width:${pct}%"></i></div></div>
  <div class="card row"><div class="grow"><p class="muted small">Deze week offline</p><p class="num" style="font-size:30px">${wm} min</p></div><div class="grow"><p class="muted small">Pauzes</p><p class="num" style="font-size:30px">${S.sessions.filter(s=>s.end>=weekStart()&&s.mins).length}</p></div></div>
  <button class="card ch" data-act="tab" data-arg="feed" style="text-align:left;width:100%"><div><p class="muted small">Challenge van vandaag</p><h3>${esc(tc.t)}</h3></div>${chDoneToday(tc.id)?`<span class="done">${icon('check','')}</span>`:'<span class="price">+10</span>'}</button>
