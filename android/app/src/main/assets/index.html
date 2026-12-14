@@ -181,7 +181,7 @@ async function loadSchool(period){
  try{school={period,rows:await sb('/rest/v1/rpc/leaderboard',{p_period:period})}}catch(e){school={period,err:e.message}}
  if(view==='rank')render();
 }
-const MAILFROM = '<b>De mail komt van Supabase Auth</b> (noreply@mail.app.supabase.io). Kijk ook in je spam; het kan een paar minuten duren.';
+const MAILFROM = '</p><div class="card small" role="note" style="border-color:var(--sun);border-width:2px"><b>Let op: de mail komt niet van PauzePraat.</b> Hij komt van <b>Supabase Auth</b> (noreply@mail.app.supabase.io), de dienst die onze inlog regelt. Die mail is echt en veilig om te openen. Kijk ook in je spam; het kan een paar minuten duren.</div><p class="muted">';
 const totpOf = u => (u&&u.factors||[]).find(f=>f.factor_type==='totp'&&f.status==='verified');
 const aal = () => {try{return JSON.parse(atob(S.auth.at.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).aal}catch(e){return 'aal1'}};
 // Na wachtwoord, mailcode of 2FA-code. Heeft het account 2FA, dan eerst nog de 2FA-code.
@@ -249,7 +249,7 @@ const PWFIELD = id => `<input id="${id}" type="password" minlength="6" autocompl
 async function forgotPw(){
  const m=($('login-mail')||{}).value?.trim();if(!m||!/^\S+@\S+\.\S+$/.test(m)){toast('Vul eerst je e-mailadres in');return}
  try{await sb('/auth/v1/recover?redirect_to='+encodeURIComponent(PAGES),{email:m});
-  sheet(`<div class="stack"><h2>Check je mail</h2><p class="muted">Als er een account is met <b>${esc(m)}</b>, krijg je een mail met een link. <b>De mail komt van Supabase Auth</b> (noreply@mail.app.supabase.io), met als onderwerp "Reset Your Password". Kijk ook in je spam; het kan een paar minuten duren. Open de link, kies een nieuw wachtwoord en log daarna hier opnieuw in.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
+  sheet(`<div class="stack"><h2>Check je mail</h2><p class="muted">Als er een account is met <b>${esc(m)}</b>, krijg je een mail met als onderwerp "Reset Your Password".${MAILFROM}Open de link, kies een nieuw wachtwoord en log daarna hier opnieuw in.</p><button class="btn sun full" data-act="close">Oké</button></div>`)}
  catch(e){toast(/rate|limit|seconds/i.test(e.message)?'Even wachten: je kunt niet zo vaak achter elkaar een mail aanvragen':/fetch|network/i.test(e.message)?'Geen verbinding. Probeer het opnieuw.':e.message)}
 }
 let recoverAt=null;
@@ -312,7 +312,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '6.3';
+const VERSION = '6.4';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
