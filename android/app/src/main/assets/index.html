@@ -312,7 +312,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '6.4';
+const VERSION = '6.5';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
@@ -392,7 +392,7 @@ function startPause(tagId){
  const tag = TAGS.find(t=>t.id===tagId)||null;
  if(tagId && !tag){toast('Onbekend Pauzepunt');return}
  const sq=sqActive();
- S.active={start:Date.now(),tag:tag?tag.id:null,zone:tag?tag.zone:null,squadOk:!!sq&&(sq.role==='lid'||sq.members.length>0),squadN:sq?(sq.role==='host'?sq.members.length+1:0):0,hiddenAt:null};
+ S.active={start:Date.now(),tag:tag?tag.id:null,zone:tag?tag.zone:null,squadOk:!!sq&&(sq.role==='lid'||sq.members.length>0),squadN:sq?(sq.role==='host'?sq.members.length+1:0):0,conf:sq&&sq.role==='lid'?sq.mine:null,hiddenAt:null};
  S.sq=null;
  // shortcut: start je pauze zonder internet, dan telt hij niet mee in het schoolklassement; upgrade: wachtrij die later verstuurt
  if(S.auth)sb('/rest/v1/rpc/start_pause').then(id=>{if(S.active){S.active.sid=id;save()}}).catch(()=>{});
@@ -515,7 +515,8 @@ const sqReady=()=>{const q=sqActive();return !!q&&(q.role==='lid'||q.members.len
 function tagChoice(id){
  const t=TAGS.find(x=>x.id===id);if(!t){toast('Onbekend Pauzepunt');return}
  if(!inPause()&&!S.admin){toast('Het is nu geen pauze. Volgende pauze: '+nextPause());return}
- sheet(`<div class="stack"><h2>${esc(t.name)}</h2><p class="muted">Hoe houd je pauze?</p><button class="btn sun full" data-act="tagalone" data-arg="${t.id}" style="font-size:1.15rem;padding:16px">Alleen</button><button class="btn full" data-act="tagsquad" data-arg="${t.id}" style="font-size:1.15rem;padding:16px">${sqReady()?'Met mijn squad ('+squadLabel().replace('Squad: ','')+')':'Met een squad'}</button></div>`);
+ if(sqReady()){sqTag=null;closeSheet();startPause(id);return}
+ sheet(`<div class="stack"><h2>${esc(t.name)}</h2><p class="muted">Hoe houd je pauze?</p><button class="btn sun full" data-act="tagalone" data-arg="${t.id}" style="font-size:1.15rem;padding:16px">Alleen</button><button class="btn full" data-act="tagsquad" data-arg="${t.id}" style="font-size:1.15rem;padding:16px">Met een squad</button></div>`);
 }
 // squadnamen uit de accounts (alleen als je bent ingelogd); offline blijft de squad werken zonder namen
 let sqNames=null;
@@ -534,22 +535,23 @@ function squadSheet(){
  if(!q) return sheet(`<div class="stack"><h2>Squad Mode</h2><p class="muted">Samen pauze houden? Je spaart samen tijd: na 3,5 uur samen pauzeren krijg je een voucher voor gratis drinken. Gespaard: <b>${S.squadMins||0} van ${SQUAD_DRINK_MIN} min</b>. Eén persoon start de squad, de rest doet mee met de code.</p>
  <button class="btn sun full" data-act="sqhost">Ik start een squad</button>
  <form id="sqjoin" class="stack"><label class="stack"><b>Of doe mee met een code</b><input id="sq-code" inputmode="numeric" maxlength="6" placeholder="6 cijfers" autocomplete="off"></label><button class="btn ghost full">Doe mee</button></form></div>`);
- if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> de starter moet deze code intypen. Anders doe je niet mee en telt je squadtijd niet.</p></div>${sqList()}<p class="small">Start daarna allemaal je pauze. De squad blijft 15 minuten klaarstaan.</p>${sqTag?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
+ if(q.role==='lid') return sheet(`<div class="stack"><h2>Je doet mee</h2><p class="muted">Laat deze bevestigcode zien aan wie de squad startte:</p>${big(q.mine)}<div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> de starter moet deze code intypen. Anders doe je niet mee en telt je squadtijd niet.</p></div>${sqList()}<p class="small">Tik op een Pauzepunt-sticker: je pauze start dan meteen met je squad. De squad blijft 15 minuten klaarstaan.</p><button class="btn sun full" data-act="close">Klaar</button><button class="btn ghost full" data-act="sqleave">Squad verlaten</button></div>`);
  sheet(`<div class="stack"><h2>Jouw squad</h2><p class="muted">Laat je vrienden deze code intypen:</p>${big(q.code)}
  ${q.members.length?"":`<div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> typ hieronder de bevestigcode van je vriend in. Zonder die code doet je vriend niet mee en telt de squadtijd niet.</p></div>`}<form id="sqconf" class="stack"><label class="stack"><b>Typ hun bevestigcode</b><input id="sq-conf" inputmode="numeric" maxlength="4" placeholder="4 cijfers" autocomplete="off"></label><button class="btn ghost full">Toevoegen</button></form>
  ${sqList()}<p><b>${q.members.length}</b> ${q.members.length===1?'vriend doet':'vrienden doen'} mee${q.members.length?'':'. De tijd telt mee voor gratis drinken zodra er minstens één meedoet'}.</p>
- ${sqTag&&q.members.length?`<button class="btn sun full" data-act="sqgo">Start pauze met squad</button>`:`<button class="btn sun full" data-act="close">Klaar</button>`}<button class="btn ghost full" data-act="sqleave">Squad stoppen</button></div>`);
+ ${q.members.length?'<p class="small">Tik op een Pauzepunt-sticker: je pauze start dan meteen met je squad.</p>':''}<button class="btn sun full" data-act="close">Klaar</button><button class="btn ghost full" data-act="sqleave">Squad stoppen</button></div>`);
 }
 function bindSquadForms(){
- const j=$('sqjoin');if(j)j.addEventListener('submit',e=>{e.preventDefault();const c=$('sq-code').value.trim();if(!validSquad(c)){toast('Deze code klopt niet of is verlopen');return}const m=pad2(rnd(1)[0]%100);S.sq={code:c,role:'lid',at:Date.now(),mine:m+confCheck(c,m)};save();sqNames=null;sqOnline(false);squadSheet();render()});
- const f=$('sqconf');if(f)f.addEventListener('submit',e=>{e.preventDefault();const v=$('sq-conf').value.trim(),q=S.sq;if(!/^\d{4}$/.test(v)||confCheck(q.code,v.slice(0,2))!==v.slice(2)){toast('Bevestigcode klopt niet');return}if(q.members.includes(v)){toast('Die doet al mee');return}q.members.push(v);save();squadSheet();render()});
+ const j=$('sqjoin');if(j)j.addEventListener('submit',e=>{e.preventDefault();const c=$('sq-code').value.trim();if(!validSquad(c)){toast('Deze code klopt niet of is verlopen');return}const m=pad2(rnd(1)[0]%100);S.sq={code:c,role:'lid',at:Date.now(),mine:m+confCheck(c,m)};save();sqNames=null;sqOnline(false);sqStarted()});
+ const f=$('sqconf');if(f)f.addEventListener('submit',e=>{e.preventDefault();const v=$('sq-conf').value.trim(),q=S.sq;if(!/^\d{4}$/.test(v)||confCheck(q.code,v.slice(0,2))!==v.slice(2)){toast('Bevestigcode klopt niet');return}if(q.members.includes(v)){toast('Die doet al mee');return}q.members.push(v);save();sqStarted()});
 }
+function sqStarted(){if(sqTag){const t=sqTag;sqTag=null;closeSheet();startPause(t)}else{squadSheet();render()}}
 V.active=()=>{
  const a=S.active, tag=TAGS.find(t=>t.id===a.tag);
  // Android vraagt altijd zelf "App vastzetten?"; een gewone app kan die vraag niet overslaan. Dus: geen punten zonder vastzetten.
  if(NATIVE&&!a.pinnedAt) return `<div class="dark"><div class="stack" style="position:relative;margin:auto 0"><div class="moon"></div><h2 style="text-align:center">Zet je telefoon vast</h2><div class="card" style="background:var(--sun);color:#3a2600;border:0"><p><b>Let op:</b> zo meteen vraagt Android of je de app wilt vastzetten. Tik dan op <b>Vastzetten</b>. Kies je iets anders, dan werkt je pauze niet en krijg je geen punten.</p></div><button class="btn sun full" data-act="pinagain">Ik snap het, vastzetten</button>${a.pinMs?`<p style="text-align:center;opacity:.85">Losgemaakt? Geen probleem: zet hem weer vast en je pauze loopt door. Je hebt al ${Math.floor(a.pinMs/60000)} min.</p><button class="btn ghost full" data-act="end">Pauze klaar</button>`:'<button class="btn ghost full" data-act="cancelp">Annuleren</button>'}</div></div>`;
  const stars=Array.from({length:26},(_,i)=>{const r=fnv('s'+i);return `<i class="star" style="left:${r%100}%;top:${(r>>8)%60}%"></i>`}).join('');
- return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px">${tag?`<span class="chip">${esc(tag.name)}${tag.zone==='buiten'?' · +5':''}</span>`:''}${a.squadOk?`<span class="chip">Squad: tijd telt voor drinken</span>`:''}</div></div>
+ return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px">${tag?`<span class="chip">${esc(tag.name)}${tag.zone==='buiten'?' · +5':''}</span>`:''}${a.squadOk?`<span class="chip">Squad: tijd telt voor drinken</span>`:''}${a.conf?`<span class="chip">Bevestigcode voor de starter: <b>${esc(a.conf)}</b></span>`:''}</div></div>
  <div style="position:relative"><div class="moon"></div><p class="timer" id="tm">00:00</p><h2 style="text-align:center;margin-top:12px">${NATIVE?'Je telefoon is vastgezet':'Telefoon weg, gesprek aan'}</h2><p style="text-align:center;opacity:.8;margin-top:8px">Leg je telefoon weg. Klaar met pauze? Druk op Pauze klaar${tag?' of tik opnieuw op de sticker':''}.</p>${a.peeks?`<p style="text-align:center;color:var(--sun);font-weight:800;margin-top:8px">Je hebt ${a.peeks}× gespiekt</p>`:''}</div>
  <div class="stack" style="position:relative"><button class="btn sun full" data-act="end">Pauze klaar</button></div></div>`;
 };
@@ -708,8 +710,7 @@ const ACT={
  start:a=>startPause(a||null),
  squad:()=>{sqTag=null;squadSheet();sqOnline(null)},
  tagalone:a=>{sqTag=null;closeSheet();startPause(a)},
- tagsquad:a=>{if(sqReady()){closeSheet();startPause(a)}else{sqTag=a;squadSheet()}},
- sqgo:()=>{const t=sqTag;sqTag=null;closeSheet();startPause(t)},
+ tagsquad:a=>{sqTag=a;squadSheet()},
  sqhost:()=>{S.sq={code:newSquadCode(),role:'host',at:Date.now(),members:[]};save();sqNames=null;sqOnline(true);squadSheet();render()},
  sqrefresh:()=>sqOnline(null),
  sqleave:()=>{S.sq=null;save();closeSheet();render()},
