@@ -14,6 +14,7 @@ jobs:
       - name: Tik Supabase aan
         run: |
           KEY='sb_publishable_bGf2gXKejA8eFPfwuG-XGQ_gRSsN7dQ'
-          curl -fsS -o /dev/null -w "status %{http_code}\n" \
-            "https://pbubrzvoxukssaiodosw.supabase.co/rest/v1/profiles?select=id&limit=1" \
-            -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
+          # elk antwoord is goed: het verzoek zelf telt als activiteit. Daarom geen -f.
+          curl -sS -o /dev/null -w "status %{http_code}\n" \
+            "https://pbubrzvoxukssaiodosw.supabase.co/rest/v1/" \
+            -H "apikey: $KEY"
