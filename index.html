@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>PauzePraat</title>
 <meta name="app-id" content="pauzepraat">
-<meta name="claude:search" content="Mobiele schoolapp die leerlingen beloont voor een telefoonvrije pauze. Je tikt op een NFC-Pauzepunt of drukt op de zonknop, vergrendelt je telefoon en verdient punten, met bonussen voor buiten en voor een squad. Punten wissel je in voor een broodje via een eenmalige QR-voucher, met een anoniem klassement, challenges en een kantine-modus. Lijkt op een spaarkaart of loyaliteitsapp met een vrolijk schoolplein.">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -312,7 +312,7 @@ const CHALLENGES = [
  {id:'c7',t:'Vraag een docent naar zijn of haar eerste bijbaantje'},
  {id:'c8',t:'Loop met je squad een rondje om de school'}];
 const STARTERS = ['Als je één vak mocht schrappen, welke en waarom?','Wat is het beste dat je ooit gegeten hebt?','Welke film kun je eindeloos opnieuw kijken?','Waar zou je heen gaan als je morgen vrij was?','Wat kun jij wat niemand hier weet?','Welk liedje zet jij op als je blij wilt worden?','Wat is je beste herinnering aan de basisschool?','Als je een dag docent was, wat zou je veranderen?','Welk dier zou je willen zijn, en waarom?','Wat wil je dit jaar nog leren?'];
-const VERSION = '6.7';
+const VERSION = '6.8';
 const APK = 10; // versionCode van de nieuwste Android-app; ophogen bij elke nieuwe APK-release
 const APK_PAGE = 'https://github.com/JillSelten/project-broodje/releases/latest';
 
@@ -553,6 +553,7 @@ V.active=()=>{
  const stars=Array.from({length:26},(_,i)=>{const r=fnv('s'+i);return `<i class="star" style="left:${r%100}%;top:${(r>>8)%60}%"></i>`}).join('');
  return `<div class="dark">${stars}<div class="stack" style="position:relative"><div class="row" style="flex-wrap:wrap;gap:8px">${tag?`<span class="chip">${esc(tag.name)}${tag.zone==='buiten'?' · +5':''}</span>`:''}${a.squadOk?`<span class="chip">Squad: tijd telt voor drinken</span>`:''}${a.conf?`<span class="chip">Bevestigcode voor de starter: <b>${esc(a.conf)}</b></span>`:''}</div></div>
  <div style="position:relative"><div class="moon"></div><p class="timer" id="tm">00:00</p><h2 style="text-align:center;margin-top:12px">${NATIVE?'Je telefoon is vastgezet':'Telefoon weg, gesprek aan'}</h2><p style="text-align:center;opacity:.8;margin-top:8px">Leg je telefoon weg. Klaar met pauze? Druk op Pauze klaar${tag?' of tik opnieuw op de sticker':''}.</p>${a.peeks?`<p style="text-align:center;color:var(--sun);font-weight:800;margin-top:8px">Je hebt ${a.peeks}× gespiekt</p>`:''}</div>
+ <div class="card stack" style="position:relative;background:rgba(255,255,255,.08);border:0"><p style="font-weight:800;opacity:.8">Gespreksstarter</p><h3 style="margin:0">${esc(STARTERS[starter])}</h3><button class="btn sm ghost" data-act="starter">Andere vraag</button></div>
  <div class="stack" style="position:relative"><button class="btn sun full" data-act="end">Pauze klaar</button></div></div>`;
 };
 V.result=()=>{
